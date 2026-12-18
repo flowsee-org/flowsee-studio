@@ -26,22 +26,14 @@ import Reports from '@/pages/Reports';
 import Meetings from '@/pages/Meetings';
 import Tasks from '@/pages/Tasks';
 import Projects from '@/pages/Projects';
-import WorkReports from '@/pages/WorkReports';
 import Employees from '@/pages/Employees';
 import Profile from '@/pages/Profile';
 import ProjectDetail from '@/pages/ProjectDetail';
 import SharedTaskView from '@/components/SharedTaskView';
-import Announcements from '@/pages/Announcements';
-import Sprints from '@/pages/Sprints';
 import LeaveRequests from '@/pages/LeaveRequests';
 import AppSettings from '@/pages/AppSettings';
-import Crm from '@/pages/Crm';
-import Clients from '@/pages/Clients';
-import Contacts from '@/pages/Contacts';
-import Deals from '@/pages/Deals';
 import Passwords from '@/pages/Passwords';
 import Documents from '@/pages/Documents';
-import DailyReportReminder from '@/hooks/useDailyReportReminder.jsx';
 import ErrorBoundary from '@/components/ErrorBoundary';
 
 const AuthenticatedApp = () => {
@@ -88,7 +80,6 @@ const AuthenticatedApp = () => {
   return (
     <ErrorBoundary>
       <>
-        <DailyReportReminder />
         <Suspense fallback={<div role="status" className="flex min-h-screen items-center justify-center"><span className="sr-only">در حال بارگذاری…</span><div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin" aria-hidden="true" /></div>}>
         <Routes>
         <Route path="/login" element={<Login />} />
@@ -104,18 +95,11 @@ const AuthenticatedApp = () => {
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/tasks/shared/:token" element={<SharedTaskView />} />
             <Route path="/projects" element={<Projects />} />
-            <Route path="/work-reports" element={<WorkReports />} />
             <Route path="/employees" element={<Employees />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/projects/:id" element={<ProjectDetail />} />
-            <Route path="/announcements" element={<Announcements />} />
-            <Route path="/sprints" element={<Sprints />} />
             <Route path="/leave-requests" element={<LeaveRequests />} />
             <Route path="/settings" element={<AppSettings />} />
-            <Route path="/crm" element={<Crm />} />
-            <Route path="/clients" element={<Clients />} />
-            <Route path="/contacts" element={<Contacts />} />
-            <Route path="/deals" element={<Deals />} />
             <Route path="/passwords" element={<Passwords />} />
             <Route path="/documents" element={<Documents />} />
             <Route element={<AdminRoute />}>

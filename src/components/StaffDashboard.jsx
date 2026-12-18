@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { ListTodo, CheckCircle, Clock, Calendar, ArrowLeft, Settings2, UserRound } from "lucide-react";
+import { ListTodo, CheckCircle, Calendar, ArrowLeft, Settings2, UserRound } from "lucide-react";
 import TodayTasks from "@/components/TodayTasks";
-import AnnouncementWidget from "@/components/AnnouncementWidget";
 import MeetingReminders from "@/components/MeetingReminders";
 import { roleLabel } from "@/lib/roles";
 
@@ -12,7 +11,7 @@ const faNum = (n) => Number(n || 0).toLocaleString("fa-IR");
 const dashboardWidgets = [
   { id: "stats", label: "خلاصه آمار" },
   { id: "quickLinks", label: "دسترسی‌های سریع" },
-  { id: "today", label: "کارهای امروز و اعلان‌ها" },
+  { id: "today", label: "کارهای امروز" },
   { id: "reminders", label: "یادآوری جلسه‌ها" },
   { id: "recentTasks", label: "تسک‌های اخیر" },
 ];
@@ -29,7 +28,7 @@ export default function StaffDashboard() {
       return saved ? { ...defaultWidgets, ...JSON.parse(saved) } : defaultWidgets;
     } catch { return defaultWidgets; }
   });
-  const [data, setData] = useState({ tasks: [], meetings: [], workReports: [] });
+  const [data, setData] = useState({ tasks: [], meetings: [] });
   const [loading, setLoading] = useState(true);
   const [clockNow, setClockNow] = useState(() => new Date());
 
@@ -40,12 +39,11 @@ export default function StaffDashboard() {
 
   useEffect(() => {
     (async () => {
-      const [tasks, meetings, workReports] = await Promise.all([
+      const [tasks, meetings] = await Promise.all([
         studio.entities.Task.list("-created_date"),
         studio.entities.Meeting.list("-created_date"),
-        studio.entities.WorkReport.list("-created_date"),
       ]);
-      setData({ tasks, meetings, workReports });
+      setData({ tasks, meetings });
       setLoading(false);
     })();
   }, []);
@@ -74,24 +72,19 @@ export default function StaffDashboard() {
   const myMeetings = data.meetings.filter((m) =>
     m.created_by_id === user?.id || m.colleague === userName || m.colleague_email === user?.email
   );
-  const myReports = data.workReports.filter((r) => r.created_by_id === user?.id);
-
   const pendingCount = myTasks.filter((t) => t.status !== "done").length;
   const doneCount = myTasks.filter((t) => t.status === "done").length;
-  const totalHours = myReports.reduce((s, r) => s + (r.hours || 0), 0);
   const upcomingMeetings = myMeetings.filter((m) => m.status !== "done" && m.status !== "cancelled").length;
 
   const stats = [
     { label: "در انتظار", value: faNum(pendingCount), icon: ListTodo, color: "bg-amber-100 text-amber-600" },
     { label: "انجام شده", value: faNum(doneCount), icon: CheckCircle, color: "bg-green-100 text-green-600" },
-    { label: "ساعت کار", value: faNum(totalHours), icon: Clock, color: "bg-blue-100 text-blue-600" },
     { label: "جلسات", value: faNum(upcomingMeetings), icon: Calendar, color: "bg-purple-100 text-purple-600" },
   ];
 
   const quickLinks = [
     { to: "/tasks", label: "تسک‌ها", color: "bg-blue-500" },
     { to: "/meetings", label: "جلسات", color: "bg-emerald-500" },
-    { to: "/work-reports", label: "گزارش کار", color: "bg-orange-500" },
     { to: "/projects", label: "پروژه‌ها", color: "bg-primary" },
   ];
 
@@ -129,7 +122,7 @@ export default function StaffDashboard() {
           </div>
         </div>}
 
-      {visibleWidgets.stats && <div className="mt-4 grid min-w-0 grid-cols-1 min-[420px]:grid-cols-2 xl:grid-cols-4 gap-2 border-t border-border pt-4">
+      {visibleWidgets.stats && <div className="mt-4 grid min-w-0 grid-cols-1 min-[420px]:grid-cols-2 xl:grid-cols-3 gap-2 border-t border-border pt-4">
         {stats.map((s) => (
           <div key={s.label} className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-accent/20 p-3 sm:p-3.5">
             <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${s.color}`}><s.icon className="h-4 w-4" /></div>
@@ -139,7 +132,7 @@ export default function StaffDashboard() {
       </div>}
       </div>
 
-      {visibleWidgets.quickLinks && <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+      {visibleWidgets.quickLinks && <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-4">
         {quickLinks.map((q) => (
           <Link key={q.to} to={q.to} className={`${q.color} text-white rounded-xl sm:rounded-2xl p-3 sm:p-4 flex items-center justify-between hover:opacity-90 transition-opacity`}>
             <span className="font-medium text-xs sm:text-sm">{q.label}</span>
@@ -148,10 +141,7 @@ export default function StaffDashboard() {
         ))}
       </div>}
 
-      {visibleWidgets.today && <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
-        <TodayTasks />
-        <AnnouncementWidget />
-      </div>}
+      {visibleWidgets.today && <TodayTasks />}
 
       {visibleWidgets.reminders && <MeetingReminders />}
 

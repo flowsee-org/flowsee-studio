@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { studio } from "@/api/studioClient";
 import { TrendingUp, TrendingDown, Wallet, ListTodo, FileText, ArrowUpRight, ArrowDownRight, ArrowLeft, Minus, Filter, ChevronLeft, ChevronRight, Users, CalendarDays } from "lucide-react";
 import TodayTasks from "@/components/TodayTasks";
-import AnnouncementWidget from "@/components/AnnouncementWidget";
 import MeetingReminders from "@/components/MeetingReminders";
 import PersianDatePicker, { getPersianDate } from "@/components/PersianDatePicker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -15,7 +14,7 @@ export default function AdminDashboard() {
   const [showDateRange, setShowDateRange] = useState(false);
   const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const [dateRange, setDateRange] = useState({ from: getPersianDate(-30), to: getPersianDate(0) });
-  const [data, setData] = useState({ expenses: [], incomes: [], tasks: [], meetings: [], workReports: [], users: [], leaveRequests: [] });
+  const [data, setData] = useState({ expenses: [], incomes: [], tasks: [], meetings: [], users: [], leaveRequests: [] });
   const [loading, setLoading] = useState(true);
   const [chartPeriod, setChartPeriod] = useState("month"); // week, month, quarter
 
@@ -24,16 +23,15 @@ export default function AdminDashboard() {
   const load = async () => {
     setLoading(true);
     try {
-      const [expenses, incomes, tasks, meetings, workReports, users, leaveRequests] = await Promise.all([
+      const [expenses, incomes, tasks, meetings, users, leaveRequests] = await Promise.all([
         studio.entities.Expense.list("-created_date"),
         studio.entities.Income.list("-created_date"),
         studio.entities.Task.list("-created_date"),
         studio.entities.Meeting.list("-created_date"),
-        studio.entities.WorkReport.list("-created_date"),
         studio.entities.User.list(),
         studio.entities.LeaveRequest.list("-created_date"),
       ]);
-      setData({ expenses, incomes, tasks, meetings, workReports, users, leaveRequests });
+      setData({ expenses, incomes, tasks, meetings, users, leaveRequests });
     } catch (err) {
       console.error("Failed to load dashboard data:", err);
     }
@@ -54,7 +52,6 @@ export default function AdminDashboard() {
       incomes: filterByDate(data.incomes),
       tasks: filterByDate(data.tasks),
       meetings: filterByDate(data.meetings),
-      workReports: filterByDate(data.workReports),
     };
   }, [data, dateRange]);
 
@@ -338,7 +335,7 @@ export default function AdminDashboard() {
           <h2 className="font-bold text-base sm:text-lg mb-4 flex items-center gap-2">
             <Users className="w-5 h-5 text-primary" /> بار کاری تیم
           </h2>
-          <WorkloadChart users={data.users} tasks={data.tasks} workReports={data.workReports} />
+          <WorkloadChart users={data.users} tasks={data.tasks} />
         </div>
       </div>
 
@@ -347,13 +344,10 @@ export default function AdminDashboard() {
         <h2 className="font-bold text-base sm:text-lg mb-4 flex items-center gap-2">
           <CalendarDays className="w-5 h-5 text-primary" /> تقویم ماهانه
         </h2>
-        <CalendarView meetings={data.meetings} tasks={data.tasks} workReports={data.workReports} leaveRequests={data.leaveRequests} />
+        <CalendarView meetings={data.meetings} tasks={data.tasks} leaveRequests={data.leaveRequests} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <TodayTasks />
-        <AnnouncementWidget />
-      </div>
+      <TodayTasks />
 
       {/* Recent transactions + meeting summaries */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
@@ -408,7 +402,7 @@ export default function AdminDashboard() {
 }
 
 // Workload Chart Component
-function WorkloadChart({ users, tasks, workReports }) {
+function WorkloadChart({ users, tasks }) {
   const myTasks = tasks.filter((t) => t.status !== "done");
   const userWorkload = users
     .filter((u) => u.role === "user" || u.role === "admin")
@@ -418,16 +412,12 @@ function WorkloadChart({ users, tasks, workReports }) {
         const taskAssignees = t.assignees || (t.assignee ? [t.assignee] : []);
         return taskAssignees.includes(assignees);
       });
-      const totalHours = workReports
-        .filter((r) => r.created_by_id === u.id)
-        .reduce((s, r) => s + (r.hours || 0), 0);
       return {
         name: u.full_name || u.email || "?".charAt(0),
         assigned: assignedTasks.length,
-        hours: totalHours,
       };
     })
-    .filter((u) => u.assigned > 0 || u.hours > 0)
+    .filter((u) => u.assigned > 0)
     .sort((a, b) => b.assigned - a.assigned)
     .slice(0, 8);
 
@@ -449,7 +439,7 @@ function WorkloadChart({ users, tasks, workReports }) {
             </div>
           </div>
           <div className="text-xs text-muted-foreground shrink-0 w-24 text-left">
-            {faNum(u.assigned)} تسک • {faNum(u.hours)} ساعت
+            {faNum(u.assigned)} تسک
           </div>
         </div>
       ))}
@@ -457,8 +447,8 @@ function WorkloadChart({ users, tasks, workReports }) {
   );
 }
 
-// Calendar View Component (monthly — tasks due, meetings, work reports, approved leave)
-function CalendarView({ meetings, tasks, workReports, leaveRequests }) {
+// Calendar View Component (monthly — tasks due, meetings, approved leave)
+function CalendarView({ meetings, tasks, leaveRequests }) {
   const [viewDate, setViewDate] = useState(getPersianDate(0));
 
   const todayKey = toCompareKey(getPersianDate(0));
@@ -472,7 +462,6 @@ function CalendarView({ meetings, tasks, workReports, leaveRequests }) {
     const map = {};
     meetings.forEach((m) => { const k = toCompareKey(m.date); if (k) (map[k] = map[k] || []).push({ type: "meeting", title: m.colleague, time: m.time, status: m.status }); });
     tasks.forEach((t) => { const k = toCompareKey(t.due_date); if (k) (map[k] = map[k] || []).push({ type: "task", title: t.title, priority: t.priority }); });
-    workReports.forEach((r) => { const k = toCompareKey(r.date); if (k) (map[k] = map[k] || []).push({ type: "report", title: "گزارش کار", hours: r.hours }); });
     leaveRequests.forEach((l) => {
       if (l.status !== "approved") return;
       const fromKey = toCompareKey(l.start_date);
@@ -487,7 +476,7 @@ function CalendarView({ meetings, tasks, workReports, leaveRequests }) {
       }
     });
     return map;
-  }, [meetings, tasks, workReports, leaveRequests]);
+  }, [meetings, tasks, leaveRequests]);
 
   return (
     <div className="space-y-3">

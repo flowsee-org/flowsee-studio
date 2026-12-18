@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { studio } from "@/api/studioClient";
-import { CheckCircle2, Circle, AlertTriangle, UserPlus, BookOpen, Shield, Calendar, MessageSquare, FileText, Settings } from "lucide-react";
+import { CheckCircle2, Circle, AlertTriangle, UserPlus, BookOpen, Shield, Calendar, FileText, Settings } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import { getOnboardingCompletedItems } from "@/lib/onboarding-progress";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
@@ -12,7 +12,6 @@ const defaultOnboardingItems = [
   { id: "meet_manager", label: "جلسه آشنایی با مدیر", icon: UserPlus, description: "پس از ثبت جلسه در پنل و نهایی‌شدن آن، خودکار تکمیل می‌شود.", kind: "meeting" },
   { id: "setup_tools", label: "راه‌اندازی ابزارهای کاری", icon: Settings, description: "ایمیل، تقویم و دسترسی‌های پروژه", kind: "manual" },
   { id: "first_task", label: "انجام اولین تسک", icon: FileText, description: "با تکمیل اولین تسک محول‌شده، خودکار تیک می‌خورد.", kind: "task" },
-  { id: "first_report", label: "ارائه اولین گزارش کار", icon: MessageSquare, description: "با ثبت اولین گزارش کار، خودکار تیک می‌خورد.", kind: "report" },
   { id: "security", label: "تنظیمات امنیتی", icon: Shield, description: "پس از بررسی تنظیمات امنیتی، انجام مرحله را تأیید کنید.", kind: "manual" },
   { id: "calendar", label: "بررسی تقویم جلسات", icon: Calendar, description: "پس از بررسی تقویم، انجام مرحله را تأیید کنید.", kind: "manual" },
 ];
@@ -27,13 +26,12 @@ export default function OnboardingChecklist({ user, isAdmin = false, onComplete 
       if (!user?.id) { setItems([]); setLoading(false); return; }
       setLoading(true);
       try {
-        const [profile, tasks, reports, meetings] = await Promise.all([
+        const [profile, tasks, meetings] = await Promise.all([
           studio.entities.User.get(user.id),
           studio.entities.Task.list("-created_date"),
-          studio.entities.WorkReport.list("-created_date"),
           studio.entities.Meeting.list("-created_date"),
         ]);
-        const completed = getOnboardingCompletedItems({ profile, tasks, reports, meetings, user });
+        const completed = getOnboardingCompletedItems({ profile, tasks, meetings, user });
         const storedManualProgress = new Set((profile?.onboarding_confirmations || []).filter((id) => manualItems.has(id)));
         const nextItems = defaultOnboardingItems.map((item) => ({
           ...item,
@@ -82,7 +80,7 @@ export default function OnboardingChecklist({ user, isAdmin = false, onComplete 
         <div className="text-sm font-medium text-primary">{faNum(progressPct)}٪</div>
       </div>
       <div className="h-2 bg-accent rounded-full overflow-hidden mb-4"><div className="h-full bg-primary rounded-full transition-all" style={{ width: `${progressPct}%` }} /></div>
-      <p className="text-xs text-muted-foreground mb-4">{faNum(doneCount)} از {faNum(totalCount)} مرحله کامل شده؛ تسک، گزارش، جلسه و پروفایل از اطلاعات ثبت‌شده در پنل بررسی می‌شوند.</p>
+      <p className="text-xs text-muted-foreground mb-4">{faNum(doneCount)} از {faNum(totalCount)} مرحله کامل شده؛ تسک، جلسه و پروفایل از اطلاعات ثبت‌شده در پنل بررسی می‌شوند.</p>
       <div className="space-y-2 max-h-64 overflow-y-auto scrollbar-thin">
         {items.map((item) => {
           const content = (

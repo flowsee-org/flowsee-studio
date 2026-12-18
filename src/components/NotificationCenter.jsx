@@ -1,27 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Check, MessageSquare, Calendar, ClipboardList, DollarSign, User, FileText } from 'lucide-react';
+import { Bell, Check, MessageSquare, Calendar, ClipboardList, DollarSign, User } from 'lucide-react';
 import { useNotifications } from '@/lib/NotificationContext';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 
 const typeIcons = {
   task_assigned: { icon: ClipboardList, color: 'text-blue-500', bg: 'bg-blue-100' },
   meeting_request: { icon: Calendar, color: 'text-emerald-500', bg: 'bg-emerald-100' },
-  announcement: { icon: MessageSquare, color: 'text-purple-500', bg: 'bg-purple-100' },
   expense_submitted: { icon: DollarSign, color: 'text-amber-500', bg: 'bg-amber-100' },
   leave_request: { icon: User, color: 'text-indigo-500', bg: 'bg-indigo-100' },
   comment: { icon: MessageSquare, color: 'text-cyan-500', bg: 'bg-cyan-100' },
-  work_report: { icon: FileText, color: 'text-orange-500', bg: 'bg-orange-100' },
   general: { icon: Bell, color: 'text-slate-500', bg: 'bg-slate-100' },
 };
 
 const typeLabels = {
   task_assigned: 'تسک جدید',
   meeting_request: 'درخواست جلسه',
-  announcement: 'اعلان جدید',
   expense_submitted: 'هزینه جدید',
   leave_request: 'درخواست مرخصی',
   comment: 'نظر جدید',
-  work_report: 'گزارش کار',
   general: 'اطلاع‌رسانی',
 };
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { studio } from '@/api/studioClient';
-import { Clock, User, Plus, CheckCircle, MessageSquare, FileText, Calendar, DollarSign, FolderKanban, Shield, ArrowUpRight } from 'lucide-react';
+import { Clock, User, Plus, CheckCircle, MessageSquare, Calendar, DollarSign, FolderKanban, Shield, ArrowUpRight } from 'lucide-react';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 
 const actionIcons = {
@@ -17,10 +17,8 @@ const entityIcons = {
   Task: { icon: FolderKanban, color: 'text-blue-500' },
   Project: { icon: Shield, color: 'text-purple-500' },
   Meeting: { icon: Calendar, color: 'text-emerald-500' },
-  Announcement: { icon: MessageSquare, color: 'text-pink-500' },
   Expense: { icon: DollarSign, color: 'text-amber-500' },
   Income: { icon: DollarSign, color: 'text-green-500' },
-  WorkReport: { icon: FileText, color: 'text-orange-500' },
   Comment: { icon: MessageSquare, color: 'text-cyan-500' },
   User: { icon: User, color: 'text-indigo-500' },
 };
