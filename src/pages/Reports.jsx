@@ -48,14 +48,17 @@ export default function Reports() {
 
   useEffect(() => {
     (async () => {
-      const [e, i, p] = await Promise.all([
+      // This page is superadmin-only, but load each source independently so
+      // an unexpected 403 never leaves the page stuck on the spinner.
+      const [e, i, p] = await Promise.allSettled([
         studio.entities.Expense.list(),
         studio.entities.Income.list(),
         studio.entities.Project.list(),
       ]);
-      setExpenses(e);
-      setIncomes(i);
-      setProjects(p);
+      const valueOf = (r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []);
+      setExpenses(valueOf(e));
+      setIncomes(valueOf(i));
+      setProjects(valueOf(p));
       setLoading(false);
     })();
   }, []);

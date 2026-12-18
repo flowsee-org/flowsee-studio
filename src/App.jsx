@@ -88,20 +88,42 @@ const AuthenticatedApp = () => {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
           <Route element={<Layout />}>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/accounting" element={<Accounting />} />
-            <Route path="/reports" element={<Reports />} />
-            <Route path="/meetings" element={<Meetings />} />
-            <Route path="/tasks" element={<Tasks />} />
-            <Route path="/tasks/shared/:token" element={<SharedTaskView />} />
-            <Route path="/projects" element={<Projects />} />
-            <Route path="/employees" element={<Employees />} />
+            <Route element={<ModuleRoute module="dashboard" />}>
+              <Route path="/" element={<Dashboard />} />
+            </Route>
+            <Route element={<ModuleRoute module="accounting" />}>
+              <Route path="/accounting" element={<Accounting />} />
+            </Route>
+            <Route element={<ModuleRoute module="reports" />}>
+              <Route path="/reports" element={<Reports />} />
+            </Route>
+            <Route element={<ModuleRoute module="meetings" />}>
+              <Route path="/meetings" element={<Meetings />} />
+            </Route>
+            <Route element={<ModuleRoute module="tasks" />}>
+              <Route path="/tasks" element={<Tasks />} />
+              <Route path="/tasks/shared/:token" element={<SharedTaskView />} />
+            </Route>
+            <Route element={<ModuleRoute module="projects" />}>
+              <Route path="/projects" element={<Projects />} />
+              <Route path="/projects/:id" element={<ProjectDetail />} />
+            </Route>
+            <Route element={<ModuleRoute module="employees" />}>
+              <Route path="/employees" element={<Employees />} />
+            </Route>
             <Route path="/profile" element={<Profile />} />
-            <Route path="/projects/:id" element={<ProjectDetail />} />
-            <Route path="/leave-requests" element={<LeaveRequests />} />
-            <Route path="/settings" element={<AppSettings />} />
-            <Route path="/passwords" element={<Passwords />} />
-            <Route path="/documents" element={<Documents />} />
+            <Route element={<ModuleRoute module="leave-requests" />}>
+              <Route path="/leave-requests" element={<LeaveRequests />} />
+            </Route>
+            <Route element={<ModuleRoute module="settings" />}>
+              <Route path="/settings" element={<AppSettings />} />
+            </Route>
+            <Route element={<ModuleRoute module="passwords" />}>
+              <Route path="/passwords" element={<Passwords />} />
+            </Route>
+            <Route element={<ModuleRoute module="documents" />}>
+              <Route path="/documents" element={<Documents />} />
+            </Route>
             <Route element={<AdminRoute />}>
               <Route path="/admin" element={<Admin />} />
             </Route>

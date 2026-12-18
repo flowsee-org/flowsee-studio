@@ -69,7 +69,150 @@ const KNOWN_ENTITIES = [
   "Task",
   "TaskTemplate",
   "User",
+  "VaultAccessLog",
 ];
+
+// ---------------------------------------------------------------- RBAC policy
+// Single source of truth for module access on the backend. The frontend mirrors
+// this list in src/lib/permissions.js. Access is deny-by-default: a user only
+// gets the modules explicitly listed in `module_access` (or covered by
+// `module_sub_access`), admins additionally get every non-superadmin module,
+// and superadmin-only modules are never granted through module_access.
+const MODULE_DEFINITIONS = {
+  dashboard: {},
+  accounting: { adminOnly: true, superadminOnly: true },
+  reports: { adminOnly: true, superadminOnly: true },
+  meetings: {},
+  tasks: {},
+  projects: {},
+  employees: { adminOnly: true, superadminOnly: true },
+  "leave-requests": {},
+  settings: { adminOnly: true, superadminOnly: true },
+  admin: { adminOnly: true, roleOnly: true },
+  "website-messages": { adminOnly: true },
+  "site-content": { adminOnly: true },
+  "blog-content": { adminOnly: true },
+  passwords: {},
+  documents: {},
+};
+const MODULE_IDS = Object.keys(MODULE_DEFINITIONS);
+const INACTIVE_MODULES_BY_DEFAULT = ["passwords", "documents"];
+const MODULE_SECTIONS = {
+  accounting: ["invoices_sales", "invoices_purchase", "expenses", "income", "reports", "settings"],
+  reports: ["task_reports", "financial_reports"],
+};
+function defaultModuleAccessForRole(role) {
+  if (role === "superadmin" || role === "admin") {
+    return MODULE_IDS.filter((id) => !MODULE_DEFINITIONS[id].superadminOnly && !MODULE_DEFINITIONS[id].roleOnly);
+  }
+  return MODULE_IDS.filter((id) => {
+    const def = MODULE_DEFINITIONS[id];
+    return !def.superadminOnly && !def.adminOnly && !def.roleOnly && !INACTIVE_MODULES_BY_DEFAULT.includes(id);
+  });
+}
+const DEFAULT_STAFF_MODULES = defaultModuleAccessForRole("user");
+
+// A non-superadmin actor may only grant modules they can access themselves
+// (delegation can never exceed the actor's own permissions).
+function sanitizeModuleAccess(value, actor = null) {
+  if (!Array.isArray(value)) return null;
+  return [...new Set(value.map((item) => String(item)))].filter((id) => {
+    const def = MODULE_DEFINITIONS[id];
+    if (!def || def.superadminOnly || def.roleOnly) return false;
+    if (actor && actor.role !== "superadmin" && !canAccessModule(actor, id)) return false;
+    return true;
+  });
+}
+function sanitizeModuleSubAccess(value, actor = null) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out = {};
+  for (const [moduleId, sections] of Object.entries(value)) {
+    const validSections = MODULE_SECTIONS[moduleId];
+    const def = MODULE_DEFINITIONS[moduleId];
+    if (!validSections || !def || def.superadminOnly || def.roleOnly || !Array.isArray(sections)) continue;
+    if (actor && actor.role !== "superadmin" && !canAccessModule(actor, moduleId)) continue;
+    const kept = [...new Set(sections.map((key) => String(key)))].filter((key) => validSections.includes(key));
+    if (kept.length) out[moduleId] = kept;
+  }
+  return out;
+}
+function canAccessModule(u, moduleId) {
+  if (!u || u.deleted_at || u.is_active === false || !moduleId) return false;
+  const def = MODULE_DEFINITIONS[moduleId];
+  if (!def) return false;
+  if (moduleId === "dashboard") return true;
+  if (u.role === "superadmin") return true;
+  if (def.superadminOnly) return false;
+  if (def.roleOnly || moduleId === "admin") return u.role === "admin";
+  if (Array.isArray(u.module_access) && u.module_access.includes(moduleId)) return true;
+  const sections = MODULE_SECTIONS[moduleId] || [];
+  const sub = u.module_sub_access && typeof u.module_sub_access === "object" ? u.module_sub_access[moduleId] : null;
+  if (Array.isArray(sub) && sub.some((key) => sections.includes(key))) return true;
+  return false;
+}
+
+// Entity -> module mapping used by the generic entity router, restore, export
+// and activity feed. Entities without a mapping are superadmin-only legacy data.
+const ENTITY_MODULES = {
+  AccountingPeriodLock: "accounting",
+  AppSettings: "settings",
+  Expense: "accounting",
+  Income: "accounting",
+  Salary: "accounting",
+  Employee: "employees",
+  LeaveRequest: "leave-requests",
+  Meeting: "meetings",
+  Project: "projects",
+  Task: "tasks",
+  TaskTemplate: "tasks",
+  Tag: "tasks",
+  SiteProject: "site-content",
+  BlogPost: "blog-content",
+  BlogCategory: "blog-content",
+  Password: "passwords",
+  Document: "documents",
+};
+const SUPERADMIN_ONLY_ENTITIES = new Set(["Customer", "Goal"]);
+const SYSTEM_ONLY_ENTITIES = new Set(["ActivityLog", "VaultAccessLog"]);
+const VAULT_ENTITIES = new Set(["Password", "Document"]);
+
+function hasEntityAccess(u, entityName) {
+  if (!u || u.deleted_at || u.is_active === false) return false;
+  if (entityName === "User" || entityName === "Notification") return true;
+  if (SYSTEM_ONLY_ENTITIES.has(entityName)) return true; // GET only; mutations handled separately
+  if (SUPERADMIN_ONLY_ENTITIES.has(entityName)) return u.role === "superadmin";
+  const moduleId = ENTITY_MODULES[entityName];
+  if (!moduleId) return u.role === "superadmin";
+  return canAccessModule(u, moduleId);
+}
+function entityRoleAllowed(u, entityName) {
+  if (entityName === "VaultAccessLog") return u.role === "admin" || u.role === "superadmin";
+  return true;
+}
+function activityLogVisibleTo(u, log) {
+  if (u.role === "superadmin") return true;
+  const entity = String(log?.entity_type || "");
+  if (entity === "User") return u.role === "admin";
+  if (SYSTEM_ONLY_ENTITIES.has(entity) || SUPERADMIN_ONLY_ENTITIES.has(entity) || entity === "Notification") return false;
+  const moduleId = ENTITY_MODULES[entity];
+  if (!moduleId) return false;
+  return canAccessModule(u, moduleId);
+}
+function logVaultAccess(u, action, entityName, rec, extra = {}) {
+  const store = db.entities["VaultAccessLog"] ||= [];
+  store.push({
+    id: randomId("vlog"),
+    user_id: u.id,
+    user_name: u.full_name || u.email,
+    user_email: u.email,
+    action,
+    entity_type: entityName,
+    entity_id: rec?.id || null,
+    entity_title: rec?.title || rec?.name || null,
+    details: extra.details || "",
+    created_date: new Date().toISOString(),
+  });
+}
 
 function saveDb() {
   mkdirSync(DATA_DIR, { recursive: true });
@@ -94,6 +237,15 @@ function loadDb() {
   }
 }
 const db = loadDb();
+
+// Backfill legacy accounts created before module_access existed so that
+// deny-by-default does not lock them out of their regular modules. Explicit
+// empty arrays are preserved (a superadmin may intentionally grant nothing).
+for (const user of db.users) {
+  if (user.role !== "superadmin" && !Array.isArray(user.module_access)) {
+    user.module_access = defaultModuleAccessForRole(user.role);
+  }
+}
 
 // ---------------------------------------------------------------- passwords
 function hashPassword(pw) {
@@ -359,9 +511,12 @@ export async function handleRequest(req, res) {
         phone: "",
         profile_image: "",
         role: "user",
+        module_access: [...DEFAULT_STAFF_MODULES],
+        module_sub_access: {},
         // Local dev backend: verify immediately so the user can get in without
         // an email round-trip. Hosted services would require OTP verification here.
         is_verified: true,
+        is_active: true,
         created_date: now,
         updated_date: now,
       };
@@ -465,6 +620,8 @@ export async function handleRequest(req, res) {
       if (existingUser) {
         if (existingUser.role === "superadmin" && (u.role !== "superadmin" || role !== "superadmin"))
           return error(res, 403, "Only a superadmin can restore a superadmin account");
+        if (existingUser.role === "admin" && u.role !== "superadmin")
+          return error(res, 403, "Only a superadmin can restore an admin account");
         const initialPassword = String(body.initial_password || "");
         delete existingUser.deleted_at;
         delete existingUser.deleted_by;
@@ -472,7 +629,14 @@ export async function handleRequest(req, res) {
         existingUser.email = email;
         existingUser.full_name = String(body.full_name || existingUser.full_name || "");
         existingUser.phone = String(body.phone || existingUser.phone || "");
+        const roleChanged = existingUser.role !== role;
         existingUser.role = role;
+        existingUser.module_access = !roleChanged && Array.isArray(existingUser.module_access)
+          ? sanitizeModuleAccess(existingUser.module_access, u) ?? defaultModuleAccessForRole(role)
+          : defaultModuleAccessForRole(role);
+        existingUser.module_sub_access = !roleChanged
+          ? sanitizeModuleSubAccess(existingUser.module_sub_access, u) || {}
+          : {};
         if (initialPassword.length >= 6) existingUser.password_hash = hashPassword(initialPassword);
         existingUser.updated_date = now;
         saveDb();
@@ -493,7 +657,10 @@ export async function handleRequest(req, res) {
         phone: String(body.phone || ""),
         profile_image: String(body.profile_image || ""),
         role,
+        module_access: defaultModuleAccessForRole(role),
+        module_sub_access: {},
         is_verified: true,
+        is_active: true,
         created_date: now,
         updated_date: now,
       };
@@ -531,6 +698,22 @@ export async function handleRequest(req, res) {
       return error(res, 405, "Method not allowed");
     }
 
+    // --- Explicit vault secret access logging (reveal/copy) --------------
+    if (method === "POST" && /^\/apps\/[^/]+\/vault\/access$/.test(path)) {
+      const u = getAuthUser(req);
+      if (!requireUser(res, u, "vault")) return undefined;
+      const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+      const entityName = String(body.entity_type || "");
+      if (!VAULT_ENTITIES.has(entityName)) return error(res, 400, "Invalid vault entity");
+      if (!canAccessModule(u, ENTITY_MODULES[entityName])) return error(res, 403, "Forbidden");
+      const rec = (db.entities[entityName] || []).find((r) => r.id === body.entity_id && !r.deleted_at);
+      if (!rec) return error(res, 404, "Record not found");
+      const action = ["reveal", "copy", "hide", "view"].includes(body.action) ? body.action : "view";
+      logVaultAccess(u, action, entityName, rec, { details: String(body.field || "") });
+      saveDb();
+      return sendJson(res, 200, { success: true });
+    }
+
     // --- Restore a soft-deleted record (delete undo) --------------------
     const restoreMatch = /^\/apps\/[^/]+\/entities\/([^/]+)\/([^/]+)\/restore$/.exec(path);
     if (restoreMatch && method === "POST") {
@@ -541,17 +724,23 @@ export async function handleRequest(req, res) {
       if (!KNOWN_ENTITIES.includes(entityName) && entityName !== "User") return error(res, 404, "Unknown entity");
       const isUserEntity = entityName === "User";
       const manager = ['admin', 'superadmin'].includes(u.role);
-      if (['Expense', 'Income', 'Salary', 'AccountingPeriodLock', 'Employee', 'AppSettings'].includes(entityName) && !manager && (entityName !== 'AppSettings' || method !== 'GET')) return error(res, 403, 'Forbidden');
+      if (isUserEntity) {
+        if (u.role !== "superadmin" && u.role !== "admin") return error(res, 403, 'Forbidden');
+      } else {
+        if (SYSTEM_ONLY_ENTITIES.has(entityName)) return error(res, 403, 'Forbidden');
+        if (!hasEntityAccess(u, entityName)) return error(res, 403, 'Forbidden');
+      }
       const store = isUserEntity ? db.users : (db.entities[entityName] ||= []);
       const rec = store.find((r) => r.id === recordId);
       if (!rec) return error(res, 404, `${entityName} not found`);
       if (isUserEntity && u.role !== 'superadmin' && (u.role !== 'admin' || rec.role !== 'user')) return error(res, 403, 'Forbidden');
-      if (!isUserEntity && rec.created_by_id !== u.id && !['admin', 'superadmin'].includes(u.role)) return error(res, 403, 'Forbidden');
+      if (!isUserEntity && rec.created_by_id !== u.id && !manager && !VAULT_ENTITIES.has(entityName)) return error(res, 403, 'Forbidden');
       if (!rec.deleted_at) return error(res, 400, "Record is not deleted");
       delete rec.deleted_at;
       delete rec.deleted_by;
       if (isUserEntity) rec.is_active = true;
       rec.updated_date = new Date().toISOString();
+      if (!isUserEntity && VAULT_ENTITIES.has(entityName)) logVaultAccess(u, "restore", entityName, rec);
       // Log the restore as a distinct activity so the audit trail is honest.
       const logStore = db.entities["ActivityLog"] ||= [];
       logStore.push({
@@ -583,7 +772,19 @@ export async function handleRequest(req, res) {
       if (!KNOWN_ENTITIES.includes(entityName) && entityName !== "User") return error(res, 404, "Unknown entity");
       const isUserEntity = entityName === "User";
       const manager = ['admin', 'superadmin'].includes(u.role);
-      if (['Expense', 'Income', 'Salary', 'AccountingPeriodLock', 'Employee', 'AppSettings'].includes(entityName) && !manager && (entityName !== 'AppSettings' || method !== 'GET')) return error(res, 403, 'Forbidden');
+      const vaultEntity = VAULT_ENTITIES.has(entityName);
+      // Deny-by-default RBAC gate. User reads stay available as the directory
+      // (writes are checked per-action below); Notification and ActivityLog
+      // reads are scoped below; system/audit entities are read-only.
+      if (!isUserEntity && entityName !== "Notification") {
+        if (entityName === "ActivityLog") {
+          if (method !== "GET") return error(res, 403, "Forbidden");
+        } else if (entityName === "VaultAccessLog") {
+          if (method !== "GET" || !manager) return error(res, 403, "Forbidden");
+        } else if (!hasEntityAccess(u, entityName) || !entityRoleAllowed(u, entityName)) {
+          return error(res, 403, "Forbidden");
+        }
+      }
       const store = isUserEntity ? db.users : (db.entities[entityName] ||= []);
 
       const sanitize = isUserEntity ? publicUser : (r) => r;
@@ -591,14 +792,21 @@ export async function handleRequest(req, res) {
         if (recordId) {
           const rec = store.find((r) => r.id === recordId && !r.deleted_at);
           if (!rec) return error(res, 404, `${entityName} not found`);
+          if (entityName === "ActivityLog" && !activityLogVisibleTo(u, rec)) return error(res, 403, 'Forbidden');
           if (!manager && ['LeaveRequest', 'Notification'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id && rec.employee_id !== u.id) return error(res, 403, 'Forbidden');
+          if (vaultEntity) {
+            logVaultAccess(u, "read", entityName, rec);
+            saveDb();
+          }
           return sendJson(res, 200, sanitize(rec));
         }
         let out = [...store];
+        if (entityName === "ActivityLog" && u.role !== "superadmin") out = out.filter((r) => activityLogVisibleTo(u, r));
         if (!manager && ['LeaveRequest', 'Notification'].includes(entityName)) out = out.filter(r => r.created_by_id === u.id || r.user_id === u.id || r.employee_id === u.id);
         // Soft-deleted records are hidden from normal reads (delete undo keeps
-        // them in the store; see the restore endpoint below).
-        if (url.searchParams.get("includeDeleted") !== "1")
+        // them in the store; see the restore endpoint below). Only managers may
+        // ask for the deleted records.
+        if (url.searchParams.get("includeDeleted") !== "1" || !manager)
           out = out.filter((r) => !r.deleted_at);
         const sort = url.searchParams.get("sort");
         if (sort) {
@@ -637,6 +845,10 @@ export async function handleRequest(req, res) {
           const keys = fields.split(",").map((k) => k.trim()).filter(Boolean);
           out = out.map((r) => Object.fromEntries(keys.map((k) => [k, r[k]])));
         }
+        if (vaultEntity && out.length > 0) {
+          logVaultAccess(u, "list", entityName, null, { details: `${out.length} item(s)` });
+          saveDb();
+        }
         return sendJson(res, 200, out.map(sanitize));
       }
 
@@ -667,6 +879,7 @@ export async function handleRequest(req, res) {
         }
 
         store.push(rec);
+        if (vaultEntity) logVaultAccess(u, "create", entityName, rec);
 
         // Log activity
         const logStore = db.entities["ActivityLog"] ||= [];
@@ -715,15 +928,52 @@ export async function handleRequest(req, res) {
         // Never let a document overwrite its own identity or audit fields.
         const { id: _id, created_date: _cd, created_by_id: _cbi, ...rest } = body;
         if (isUserEntity) {
-          const manager = u.role === 'admin' || u.role === 'superadmin';
-          if (rec.id !== u.id && !manager) return error(res, 403, 'Forbidden');
-          if (rec.role === 'superadmin' && rec.id !== u.id && u.role !== 'superadmin') return error(res, 403, 'Forbidden');
-          if (body.role !== undefined && body.role !== rec.role) {
-            if (!manager || rec.id === u.id || rec.role === 'superadmin' || (body.role === 'superadmin' && u.role !== 'superadmin')) return error(res, 403, 'Cannot change role');
-            if (!['user', 'admin', 'superadmin'].includes(body.role)) return error(res, 400, 'Invalid role');
+          const isSelf = rec.id === u.id;
+          const adminFields = ['role', 'is_active', 'module_access', 'module_sub_access', 'force_logout'];
+          // Self-service edits are limited to profile fields. Attempts to
+          // change one's own role, activation or module grants are rejected
+          // explicitly instead of being silently ignored.
+          if (isSelf) {
+            if (rest.role !== undefined && rest.role !== rec.role) return error(res, 403, 'Cannot change role');
+            if (rest.is_active !== undefined && rest.is_active !== rec.is_active) return error(res, 403, 'Cannot change activation');
+            if (rest.module_access !== undefined || rest.module_sub_access !== undefined || rest.force_logout) return error(res, 403, 'Forbidden');
+            for (const key of adminFields) delete rest[key];
+          } else {
+            // Admins manage regular accounts only; they can never touch
+            // another admin or a superadmin.
+            if (!manager) return error(res, 403, 'Forbidden');
+            if (rec.role === 'superadmin') return error(res, 403, 'Forbidden');
+            if (u.role !== 'superadmin' && rec.role === 'admin') return error(res, 403, 'Forbidden');
           }
-          const allowed = manager ? ['full_name', 'phone', 'profile_image', 'role', 'is_active', 'module_access', 'module_sub_access', 'force_logout'] : ['full_name', 'phone', 'profile_image'];
+          const profileFields = ['full_name', 'phone', 'profile_image', 'department', 'position', 'hire_date', 'availability_status', 'skills', 'bio', 'onboarding_confirmations'];
+          const allowed = isSelf ? [...profileFields] : [...profileFields, ...adminFields];
           for (const key of Object.keys(rest)) if (!allowed.includes(key)) delete rest[key];
+          if (rest.role !== undefined) {
+            if (!['user', 'admin', 'superadmin'].includes(rest.role)) return error(res, 400, 'Invalid role');
+            if (rest.role === rec.role) delete rest.role;
+            else if (rec.role === 'superadmin' || (rest.role === 'superadmin' && u.role !== 'superadmin')) return error(res, 403, 'Cannot change role');
+          }
+          if (rest.module_access !== undefined) {
+            const clean = sanitizeModuleAccess(rest.module_access, u);
+            if (clean === null) return error(res, 400, 'module_access must be an array');
+            rest.module_access = clean;
+          }
+          if (rest.module_sub_access !== undefined) {
+            const cleanSub = sanitizeModuleSubAccess(rest.module_sub_access, u);
+            if (cleanSub === null) return error(res, 400, 'module_sub_access must be an object');
+            rest.module_sub_access = cleanSub;
+          }
+          if (rest.role && rest.role !== rec.role) {
+            if (rest.module_access === undefined) rest.module_access = defaultModuleAccessForRole(rest.role);
+            rest.module_sub_access = rest.module_sub_access || {};
+          }
+          if (rest.is_active !== undefined && typeof rest.is_active !== 'boolean') return error(res, 400, 'is_active must be a boolean');
+          if (rest.is_active === false && isSelf) return error(res, 400, 'Cannot deactivate yourself');
+          for (const key of ['full_name', 'phone', 'profile_image', 'department', 'position', 'hire_date', 'availability_status', 'bio']) {
+            if (rest[key] !== undefined && typeof rest[key] !== 'string') return error(res, 400, `${key} must be a string`);
+          }
+          if (rest.skills !== undefined && (!Array.isArray(rest.skills) || rest.skills.some((s) => typeof s !== 'string'))) return error(res, 400, 'skills must be an array of strings');
+          if (rest.onboarding_confirmations !== undefined && (!Array.isArray(rest.onboarding_confirmations) || rest.onboarding_confirmations.some((s) => typeof s !== 'string'))) return error(res, 400, 'onboarding_confirmations must be an array of strings');
           if (rest.force_logout) rec.session_version = (rec.session_version || 0) + 1;
         }
 
@@ -734,6 +984,7 @@ export async function handleRequest(req, res) {
         });
 
         Object.assign(rec, rest, { updated_date: new Date().toISOString() });
+        if (vaultEntity) logVaultAccess(u, "update", entityName, rec);
 
         // Log activity
         const logStore = db.entities["ActivityLog"] ||= [];
@@ -765,7 +1016,7 @@ export async function handleRequest(req, res) {
         const i = store.findIndex((r) => r.id === recordId);
         if (i === -1) return error(res, 404, `${entityName} not found`);
         const deleted = store[i];
-        if (!manager && !isUserEntity && deleted.created_by_id !== u.id) return error(res, 403, 'Forbidden');
+        if (!manager && !isUserEntity && !vaultEntity && deleted.created_by_id !== u.id) return error(res, 403, 'Forbidden');
         if (isUserEntity) {
           if (deleted.id === u.id) return error(res, 400, "Cannot delete your own account");
           if (deleted.role === "superadmin") return error(res, 403, "Cannot delete a superadmin");
@@ -779,6 +1030,7 @@ export async function handleRequest(req, res) {
         deleted.deleted_by = u.id;
         if (isUserEntity) deleted.is_active = false; // deleted users can't log in
         store[i] = deleted;
+        if (vaultEntity) logVaultAccess(u, "delete", entityName, deleted);
 
         // Log activity
         const logStore = db.entities["ActivityLog"] ||= [];
@@ -817,7 +1069,21 @@ export async function handleRequest(req, res) {
       if (!requireUser(res, u, "export")) return undefined;
       const entityName = path.match(/\/export\/([^/]+)$/)[1];
       if (!['admin', 'superadmin'].includes(u.role)) return error(res, 403, 'Forbidden');
-      const store = entityName === 'User' ? db.users.map(publicUser) : db.entities[entityName] || [];
+      const isUserEntity = entityName === 'User';
+      if (isUserEntity) {
+        // Managers may export the user directory (password hashes are stripped).
+      } else if (SYSTEM_ONLY_ENTITIES.has(entityName)) {
+        if (u.role !== 'superadmin') return error(res, 403, 'Forbidden');
+      } else if (!KNOWN_ENTITIES.includes(entityName)) {
+        return error(res, 404, 'Unknown entity');
+      } else if (!hasEntityAccess(u, entityName)) {
+        return error(res, 403, 'Forbidden');
+      }
+      const store = isUserEntity ? db.users.map(publicUser) : db.entities[entityName] || [];
+      if (VAULT_ENTITIES.has(entityName)) {
+        logVaultAccess(u, 'export', entityName, { id: null, title: `${store.length} item(s)` });
+        saveDb();
+      }
       if (store.length === 0) {
         res.setHeader("Content-Type", "text/csv");
         res.setHeader("Content-Disposition", `attachment; filename="${entityName}.csv"`);
@@ -874,6 +1140,14 @@ export async function handleRequest(req, res) {
       if (!requireUser(res, u, "purge")) return undefined;
       if (u.role !== "superadmin" && u.role !== "admin") return error(res, 403, "Only admins can purge");
       const entityName = path.match(/\/purge\/([^/]+)$/)[1];
+      if (!KNOWN_ENTITIES.includes(entityName)) return error(res, 404, "Unknown entity");
+      if (entityName === "User") {
+        if (u.role !== "superadmin") return error(res, 403, "Only a superadmin can purge users");
+      } else if (SYSTEM_ONLY_ENTITIES.has(entityName)) {
+        return error(res, 403, "Forbidden");
+      } else if (!hasEntityAccess(u, entityName)) {
+        return error(res, 403, "Forbidden");
+      }
       const result = await purgeDeleted(entityName, 30);
       return sendJson(res, 200, result);
     }
@@ -888,6 +1162,7 @@ export async function handleRequest(req, res) {
       if (!target) return error(res, 404, "User not found");
       if (target.id === u.id) return error(res, 400, "Cannot deactivate yourself");
       if (target.role === "superadmin") return error(res, 403, "Cannot deactivate a superadmin");
+      if (target.role === "admin" && u.role !== "superadmin") return error(res, 403, "Only a superadmin can deactivate an admin");
       target.is_active = false;
       target.updated_date = new Date().toISOString();
       saveDb();
@@ -901,6 +1176,7 @@ export async function handleRequest(req, res) {
     if (pathStartsWith(path, "/studio/site-content/blog")) {
       const u = getAuthUser(req);
       if (!requireUser(res, u, "blog")) return undefined;
+      if (!canAccessModule(u, "blog-content")) return error(res, 403, "Forbidden");
       const subPath = path.replace(/^\/studio\/site-content\/blog\/?/, "");
       const posts = db.entities["BlogPost"] ||= [];
       const categories = db.entities["BlogCategory"] ||= [
@@ -958,6 +1234,7 @@ export async function handleRequest(req, res) {
     if (pathStartsWith(path, "/studio/site-content") && !pathStartsWith(path, "/studio/site-content/blog") && !pathStartsWith(path, "/studio/site-content/images")) {
       const u = getAuthUser(req);
       if (!requireUser(res, u, "site-content")) return undefined;
+      if (!canAccessModule(u, "site-content")) return error(res, 403, "Forbidden");
       const subPath = path.replace(/^\/studio\/site-content\/?/, "");
       const projects = db.entities["SiteProject"] ||= [];
       const services = [
@@ -1027,6 +1304,7 @@ export async function handleRequest(req, res) {
     if (pathStartsWith(path, "/studio/site-content/images") && method === "POST") {
       const u = getAuthUser(req);
       if (!requireUser(res, u, "images")) return undefined;
+      if (!canAccessModule(u, "site-content") && !canAccessModule(u, "blog-content")) return error(res, 403, "Forbidden");
       const raw = await readBody(req);
       const contentType = String(req.headers["content-type"] || "");
       const parts = parseMultipart(raw, contentType);
@@ -1040,6 +1318,7 @@ export async function handleRequest(req, res) {
     if (method === "POST" && /^\/apps\/[^/]+\/integration-endpoints\/Core\/UploadFile$/.test(path)) {
       const u = getAuthUser(req);
       if (!requireUser(res, u, "upload")) return undefined;
+      if (!["accounting", "site-content", "blog-content"].some((id) => canAccessModule(u, id))) return error(res, 403, "Forbidden");
       const raw = await readBody(req);
       const contentType = String(req.headers["content-type"] || "");
       const parts = parseMultipart(raw, contentType);
@@ -1054,6 +1333,7 @@ export async function handleRequest(req, res) {
     if (method === "POST" && /^\/apps\/[^/]+\/integration-endpoints\/Core\/InvokeLLM$/.test(path)) {
       const u = getAuthUser(req);
       if (!requireUser(res, u, "llm")) return undefined;
+      if (!["admin", "superadmin"].includes(u.role)) return error(res, 403, "Forbidden");
       const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
       const endpoint = process.env.STUDIO_LLM_URL || 'http://127.0.0.1:11434/api/generate';
       const response = await fetch(endpoint, { method: 'POST',

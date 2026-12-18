@@ -9,8 +9,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { addDaysToKey, persianWeekday, isJalaliLeap } from "@/lib/jalali";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area, LineChart, Line } from "recharts";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
+import { useAuth } from "@/lib/AuthContext";
+import { canAccessModule } from "@/lib/permissions";
 
 export default function AdminDashboard() {
+  const { user, isSuperadmin } = useAuth();
   const [showDateRange, setShowDateRange] = useState(false);
   const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const [dateRange, setDateRange] = useState({ from: getPersianDate(-30), to: getPersianDate(0) });
@@ -23,14 +26,18 @@ export default function AdminDashboard() {
   const load = async () => {
     setLoading(true);
     try {
-      const [expenses, incomes, tasks, meetings, users, leaveRequests] = await Promise.all([
-        studio.entities.Expense.list("-created_date"),
-        studio.entities.Income.list("-created_date"),
+      // Finance entities are superadmin-only (accounting); load every source
+      // independently so one 403 never blanks the whole dashboard.
+      const results = await Promise.allSettled([
+        isSuperadmin ? studio.entities.Expense.list("-created_date") : Promise.resolve([]),
+        isSuperadmin ? studio.entities.Income.list("-created_date") : Promise.resolve([]),
         studio.entities.Task.list("-created_date"),
         studio.entities.Meeting.list("-created_date"),
         studio.entities.User.list(),
         studio.entities.LeaveRequest.list("-created_date"),
       ]);
+      const valueOf = (r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []);
+      const [expenses, incomes, tasks, meetings, users, leaveRequests] = results.map(valueOf);
       setData({ expenses, incomes, tasks, meetings, users, leaveRequests });
     } catch (err) {
       console.error("Failed to load dashboard data:", err);
@@ -155,18 +162,20 @@ export default function AdminDashboard() {
   const pendingTasks = data.tasks.filter((t) => t.status !== "done").length;
 
   const stats = [
-    { label: "موجودی", value: faNum(balance), suffix: "تومان", icon: Wallet, color: "bg-primary/10 text-primary", trend: trends.income - trends.expense, trendLabel: "بازدهی" },
-    { label: "درآمدها", value: faNum(totalIncome), icon: TrendingUp, color: "bg-green-100 text-green-600", trend: trends.income, trendLabel: "هفته گذشته" },
-    { label: "هزینه‌ها", value: faNum(totalExpense), icon: TrendingDown, color: "bg-red-100 text-red-600", trend: trends.expense, trendLabel: "هفته گذشته" },
+    ...(isSuperadmin ? [
+      { label: "موجودی", value: faNum(balance), suffix: "تومان", icon: Wallet, color: "bg-primary/10 text-primary", trend: trends.income - trends.expense, trendLabel: "بازدهی" },
+      { label: "درآمدها", value: faNum(totalIncome), icon: TrendingUp, color: "bg-green-100 text-green-600", trend: trends.income, trendLabel: "هفته گذشته" },
+      { label: "هزینه‌ها", value: faNum(totalExpense), icon: TrendingDown, color: "bg-red-100 text-red-600", trend: trends.expense, trendLabel: "هفته گذشته" },
+    ] : []),
     { label: "تسک‌های باز", value: faNum(pendingTasks), icon: ListTodo, color: "bg-amber-100 text-amber-600", trend: trends.tasks, trendLabel: "انجام شده این هفته" },
   ];
 
   const quickLinks = [
-    { to: "/accounting", label: "حسابداری", color: "bg-primary" },
-    { to: "/tasks", label: "تسک‌ها", color: "bg-blue-500" },
-    { to: "/meetings", label: "جلسات", color: "bg-emerald-500" },
-    { to: "/projects", label: "پروژه‌ها", color: "bg-orange-500" },
-  ];
+    { to: "/accounting", label: "حسابداری", color: "bg-primary", module: "accounting" },
+    { to: "/tasks", label: "تسک‌ها", color: "bg-blue-500", module: "tasks" },
+    { to: "/meetings", label: "جلسات", color: "bg-emerald-500", module: "meetings" },
+    { to: "/projects", label: "پروژه‌ها", color: "bg-orange-500", module: "projects" },
+  ].filter((q) => canAccessModule(user, q.module));
 
   return (
     <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto min-w-0">
@@ -252,22 +261,24 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      <section className="rounded-2xl border border-border bg-card p-4 sm:p-5" aria-labelledby="current-month-finance-title">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 id="current-month-finance-title" className="font-bold">خلاصه مالی این ماه</h2>
-          <span className="text-xs sm:text-sm text-muted-foreground">{persianMonthNames[Number(currentMonth) - 1]} {currentYear}</span>
-        </div>
-        <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2 sm:gap-3">
-          {[
-            { label: "موجودی خالص", value: currentMonthBalance, icon: Wallet, color: currentMonthBalance >= 0 ? "text-primary bg-primary/10" : "text-red-600 bg-red-100" },
-            { label: "درآمد ماه", value: currentMonthIncome, icon: TrendingUp, color: "text-green-600 bg-green-100" },
-            { label: "هزینه ماه", value: currentMonthExpense, icon: TrendingDown, color: "text-red-600 bg-red-100" },
-          ].map((item) => <div key={item.label} className="flex min-w-0 items-center gap-3 rounded-xl border border-border p-3 sm:p-4">
-            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.color}`}><item.icon className="h-4 w-4" /></span>
-            <div className="min-w-0"><p className="text-xs text-muted-foreground">{item.label}</p><p className="mt-1 truncate text-sm sm:text-base font-bold">{faNum(item.value)} <span className="text-[10px] font-normal text-muted-foreground">تومان</span></p></div>
-          </div>)}
-        </div>
-      </section>
+      {isSuperadmin && (
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-5" aria-labelledby="current-month-finance-title">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 id="current-month-finance-title" className="font-bold">خلاصه مالی این ماه</h2>
+            <span className="text-xs sm:text-sm text-muted-foreground">{persianMonthNames[Number(currentMonth) - 1]} {currentYear}</span>
+          </div>
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2 sm:gap-3">
+            {[
+              { label: "موجودی خالص", value: currentMonthBalance, icon: Wallet, color: currentMonthBalance >= 0 ? "text-primary bg-primary/10" : "text-red-600 bg-red-100" },
+              { label: "درآمد ماه", value: currentMonthIncome, icon: TrendingUp, color: "text-green-600 bg-green-100" },
+              { label: "هزینه ماه", value: currentMonthExpense, icon: TrendingDown, color: "text-red-600 bg-red-100" },
+            ].map((item) => <div key={item.label} className="flex min-w-0 items-center gap-3 rounded-xl border border-border p-3 sm:p-4">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.color}`}><item.icon className="h-4 w-4" /></span>
+              <div className="min-w-0"><p className="text-xs text-muted-foreground">{item.label}</p><p className="mt-1 truncate text-sm sm:text-base font-bold">{faNum(item.value)} <span className="text-[10px] font-normal text-muted-foreground">تومان</span></p></div>
+            </div>)}
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
         {quickLinks.map((q) => (
@@ -279,29 +290,31 @@ export default function AdminDashboard() {
       </div>
 
       {/* Charts Row 1: Revenue vs Expense + Task Completion */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
-          <h2 className="font-bold text-base sm:text-lg mb-4">روند درآمد و هزینه</h2>
-          <ResponsiveContainer width="100%" height={280}>
-            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(173 58% 39%)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(173 58% 39%)" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(0 84% 60%)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(0 84% 60%)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <XAxis dataKey="shortDate" tick={{ fontSize: 11, fontFamily: "Vazirmatn" }} />
-              <YAxis tick={{ fontSize: 10, fontFamily: "Vazirmatn" }} tickFormatter={(v) => faNum(v / 1000000) + "م"} />
-              <Tooltip formatter={(v) => faNum(v) + " تومان"} contentStyle={{ fontFamily: "Vazirmatn", borderRadius: 12, border: "1px solid hsl(var(--border))" }} />
-              <Area type="monotone" dataKey="incomes" fill="url(#colorIncome)" stroke="hsl(173 58% 39%)" strokeWidth={2} />
-              <Area type="monotone" dataKey="expenses" fill="url(#colorExpense)" stroke="hsl(0 84% 60%)" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+      <div className={`grid grid-cols-1 ${isSuperadmin ? "lg:grid-cols-2" : ""} gap-4 sm:gap-6`}>
+        {isSuperadmin && (
+          <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
+            <h2 className="font-bold text-base sm:text-lg mb-4">روند درآمد و هزینه</h2>
+            <ResponsiveContainer width="100%" height={280}>
+              <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="hsl(173 58% 39%)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="hsl(173 58% 39%)" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="hsl(0 84% 60%)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="hsl(0 84% 60%)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="shortDate" tick={{ fontSize: 11, fontFamily: "Vazirmatn" }} />
+                <YAxis tick={{ fontSize: 10, fontFamily: "Vazirmatn" }} tickFormatter={(v) => faNum(v / 1000000) + "م"} />
+                <Tooltip formatter={(v) => faNum(v) + " تومان"} contentStyle={{ fontFamily: "Vazirmatn", borderRadius: 12, border: "1px solid hsl(var(--border))" }} />
+                <Area type="monotone" dataKey="incomes" fill="url(#colorIncome)" stroke="hsl(173 58% 39%)" strokeWidth={2} />
+                <Area type="monotone" dataKey="expenses" fill="url(#colorExpense)" stroke="hsl(0 84% 60%)" strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
 
         <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
           <h2 className="font-bold text-base sm:text-lg mb-4">تسک‌های انجام شده</h2>
@@ -350,28 +363,30 @@ export default function AdminDashboard() {
       <TodayTasks />
 
       {/* Recent transactions + meeting summaries */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
-          <h2 className="font-bold text-base sm:text-lg mb-4">آخرین تراکنش‌ها</h2>
-          <div className="space-y-1">
-            {[...filtered.expenses, ...filtered.incomes].sort((a, b) => new Date(b.created_date) - new Date(a.created_date)).slice(0, 5).map((t, i) => (
-              <div key={i} className="flex items-center justify-between py-3 border-b border-border last:border-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${(data.incomes.includes(t) || t.type === "income") ? "bg-green-100" : "bg-red-100"}`}>
-                    {(data.incomes.includes(t) || t.type === "income") ? <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-green-600" /> : <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-600" />}
+      <div className={`grid grid-cols-1 ${isSuperadmin ? "lg:grid-cols-2" : ""} gap-4 sm:gap-6`}>
+        {isSuperadmin && (
+          <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
+            <h2 className="font-bold text-base sm:text-lg mb-4">آخرین تراکنش‌ها</h2>
+            <div className="space-y-1">
+              {[...filtered.expenses, ...filtered.incomes].sort((a, b) => new Date(b.created_date) - new Date(a.created_date)).slice(0, 5).map((t, i) => (
+                <div key={i} className="flex items-center justify-between py-3 border-b border-border last:border-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${(data.incomes.includes(t) || t.type === "income") ? "bg-green-100" : "bg-red-100"}`}>
+                      {(data.incomes.includes(t) || t.type === "income") ? <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-green-600" /> : <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-600" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm truncate">{t.title}</p>
+                      <p className="text-xs text-muted-foreground">{(data.incomes.includes(t) || t.type === "income") ? "درآمد" : "هزینه"}</p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm truncate">{t.title}</p>
-                    <p className="text-xs text-muted-foreground">{(data.incomes.includes(t) || t.type === "income") ? "درآمد" : "هزینه"}</p>
-                  </div>
+                  <p className={`font-bold text-sm shrink-0 ${(data.incomes.includes(t) || t.type === "income") ? "text-green-600" : "text-red-600"}`}>
+                    {(data.incomes.includes(t) || t.type === "income") ? "+" : "−"}{faNum(t.amount)}
+                  </p>
                 </div>
-                <p className={`font-bold text-sm shrink-0 ${(data.incomes.includes(t) || t.type === "income") ? "text-green-600" : "text-red-600"}`}>
-                  {(data.incomes.includes(t) || t.type === "income") ? "+" : "−"}{faNum(t.amount)}
-                </p>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
           <h2 className="font-bold text-base sm:text-lg mb-4 flex items-center gap-2">

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MODULES, defaultModuleAccessForRole, defaultModuleSubAccess, moduleSections, hasModuleSections } from "@/lib/permissions";
+import { defaultModuleAccessForRole, defaultModuleSubAccess, getGrantableModules, moduleSections, hasModuleSections } from "@/lib/permissions";
 import { X, User, Calendar, Briefcase, BookOpen, CircleDot, Camera } from "lucide-react";
 import { studio } from "@/api/studioClient";
 import PersianDatePicker from "@/components/PersianDatePicker";
@@ -18,15 +18,31 @@ export const availabilityColor = (v) => availabilityOptions.find((o) => o.value 
 
 export default function EmployeeProfile({ employee, canEdit, onClose, onSaved }) {
   const { user, refreshUser } = useAuth();
+  const isSuperadmin = user?.role === "superadmin";
+  // Changing roles or module grants is an administrative action on *another*
+  // account; self-service edits may only touch profile fields. The backend
+  // enforces the same rule.
+  const canManageAccess = canEdit && employee.id !== user?.id && (user?.role === "admin" || isSuperadmin);
+  const grantableModules = canManageAccess ? getGrantableModules(user) : [];
+  const grantableIds = new Set(grantableModules.map((m) => m.id));
+  const filterSubAccess = (sub) => {
+    if (!sub || typeof sub !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(sub).filter(([moduleId, sections]) => grantableIds.has(moduleId) && Array.isArray(sections) && sections.length > 0)
+    );
+  };
+  const initialAccess = Array.isArray(employee.module_access)
+    ? employee.module_access
+    : defaultModuleAccessForRole(employee.role);
   const [form, setForm] = useState({
     full_name: employee.name || "",
     role: employee.role || "user",
-    module_access: Array.isArray(employee.module_access)
-      ? employee.module_access
-      : defaultModuleAccessForRole(employee.role),
-    module_sub_access: typeof employee.module_sub_access === "object" && employee.module_sub_access !== null
-      ? employee.module_sub_access
-      : defaultModuleSubAccess(employee.role),
+    module_access: initialAccess.filter((id) => grantableIds.has(id)),
+    module_sub_access: filterSubAccess(
+      typeof employee.module_sub_access === "object" && employee.module_sub_access !== null
+        ? employee.module_sub_access
+        : defaultModuleSubAccess(employee.role)
+    ),
     phone: employee.phone || "",
     profile_image: employee.profile_image || "",
     department: employee.department || "",
@@ -44,11 +60,8 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
     setSaving(true);
     setError("");
     try {
-      await studio.entities.User.update(employee.id, {
+      const payload = {
         full_name: form.full_name.trim(),
-        role: form.role,
-        module_access: form.module_access,
-        module_sub_access: form.module_sub_access,
         phone: form.phone.trim(),
         profile_image: form.profile_image,
         department: form.department.trim(),
@@ -57,7 +70,13 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
         availability_status: form.availability_status,
         skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
         bio: form.bio.trim(),
-      });
+      };
+      if (canManageAccess) {
+        payload.role = isSuperadmin ? form.role : (form.role === "superadmin" ? "user" : form.role);
+        payload.module_access = (form.module_access || []).filter((id) => grantableIds.has(id));
+        payload.module_sub_access = filterSubAccess(form.module_sub_access);
+      }
+      await studio.entities.User.update(employee.id, payload);
       if (employee.id === user?.id && typeof refreshUser === "function") {
         await refreshUser();
       }
@@ -209,7 +228,7 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
             <p className="text-xs text-muted-foreground mt-1.5">مهارت‌ها را با « , » از هم جدا کنید.</p>
           </div>
 
-          {canEdit && (
+          {canManageAccess && (
             <div className="space-y-3 pt-3 border-t border-border">
               <div>
                 <label className="text-sm font-medium block mb-1.5">نقش کاربری</label>
@@ -217,13 +236,18 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                   value={form.role}
                   onChange={(e) => {
                     const newRole = e.target.value;
-                    setForm({ ...form, role: newRole, module_access: defaultModuleAccessForRole(newRole) });
+                    setForm({
+                      ...form,
+                      role: newRole,
+                      module_access: defaultModuleAccessForRole(newRole).filter((id) => grantableIds.has(id)),
+                      module_sub_access: {},
+                    });
                   }}
                   className="w-full border border-input rounded-xl px-4 py-2.5 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
                 >
                   <option value="user">پرسنل (User)</option>
-                  <option value="admin">مدیر (Admin)</option>
-                  <option value="superadmin">مدیر ارشد (Superadmin)</option>
+                  {(user?.role === "admin" || isSuperadmin) && <option value="admin">مدیر (Admin)</option>}
+                  {isSuperadmin && <option value="superadmin">مدیر ارشد (Superadmin)</option>}
                 </select>
               </div>
 
@@ -233,7 +257,7 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                   <div className="flex gap-2 text-xs">
                     <button
                       type="button"
-                      onClick={() => setForm({ ...form, module_access: MODULES.map((m) => m.id), module_sub_access: {} })}
+                      onClick={() => setForm({ ...form, module_access: grantableModules.map((m) => m.id), module_sub_access: {} })}
                       className="text-primary hover:underline"
                     >
                       انتخاب همه
@@ -248,8 +272,13 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                     </button>
                   </div>
                 </div>
+                {grantableModules.length === 0 ? (
+                  <p className="text-xs text-muted-foreground bg-accent/40 rounded-lg px-3 py-2">
+                    ماژول قابل واگذاری برای این حساب وجود ندارد.
+                  </p>
+                ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl border border-border bg-accent/20">
-                  {MODULES.map((mod) => {
+                  {grantableModules.map((mod) => {
                     const sections = hasModuleSections(mod.id) ? moduleSections(mod.id) : [];
                     const isFullChecked = (form.module_access || []).includes(mod.id);
                     const subAccess = form.module_sub_access?.[mod.id] || [];
@@ -318,6 +347,7 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                     );
                   })}
                 </div>
+                )}
                 <p className="text-xs text-muted-foreground mt-2">
                   علامت «دسترسی کامل» کل ماژول را باز می‌کند. بدون آن، می‌توانید فقط بخش‌های selectively انتخاب شده را فعال کنید.
                 </p>
