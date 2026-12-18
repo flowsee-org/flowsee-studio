@@ -9,7 +9,6 @@ import EmployeeForm from "@/components/EmployeeForm";
 import EmployeeProfile from "@/components/EmployeeProfile";
 import { MODULES } from "@/lib/permissions";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";
-import { formatPersianNumber as formatFaNum } from "@/lib/number-format";
 import { buildUsersWorkbook, buildTasksWorkbook, buildExpensesAndIncomesWorkbook, downloadWorkbook } from "@/lib/excelExport";
 
 const faNum = (n) => Number(n || 0).toLocaleString("fa-IR");
@@ -27,8 +26,6 @@ export default function Admin() {
   const [showSessions, setShowSessions] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreMsg, setRestoreMsg] = useState("");
-  const [sendingDigest, setSendingDigest] = useState(false);
-  const [digestMsg, setDigestMsg] = useState("");
   const [showUserForm, setShowUserForm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [profileFor, setProfileFor] = useState(null);
@@ -163,24 +160,6 @@ export default function Admin() {
       setRestoreMsg(err.message);
     }
     setRestoring(false);
-  };
-
-  const handleSendDigest = async () => {
-    setSendingDigest(true);
-    setDigestMsg("");
-    try {
-      const token = localStorage.getItem("studio_access_token");
-      const res = await fetch(`/api/apps/${appId}/announcement/digest`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed");
-      const data = await res.json();
-      setDigestMsg(`✅ ارسال شد — ${formatFaNum(data.sent)} گیرنده، ${formatFaNum(data.count)} اعلامیه`);
-    } catch {
-      setDigestMsg("❌ ارسال ناموفق بود");
-    }
-    setSendingDigest(false);
   };
 
   const exportJsonBackup = async () => {
@@ -628,23 +607,6 @@ export default function Admin() {
         {restoreMsg && (
           <p className={`text-sm mt-3 ${restoreMsg.startsWith("✅") ? "text-green-600" : "text-red-500"}`}>{restoreMsg}</p>
         )}
-      </div>
-
-      {/* Announcement Email Digest */}
-      <div className="bg-card rounded-2xl border border-border p-6">
-        <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
-          <Mail className="w-5 h-5 text-primary" /> خلاصه روزانه اعلامیه‌ها
-        </h2>
-        <p className="text-sm text-muted-foreground mb-4">ارسال ایمیل خلاصه اعلامیه‌های ۲۴ ساعت گذشته به همه کاربران فعال (فقط مدیران)</p>
-        <button
-          onClick={handleSendDigest}
-          disabled={sendingDigest}
-          className="bg-purple-600 text-white px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
-        >
-          <Mail className="w-5 h-5" />
-          {sendingDigest ? "در حال ارسال..." : "ارسال خلاصه روزانه"}
-        </button>
-        {digestMsg && <p className={`text-sm mt-3 ${digestMsg.startsWith("✅") ? "text-green-600" : "text-red-500"}`}>{digestMsg}</p>}
       </div>
 
       {profileFor && (

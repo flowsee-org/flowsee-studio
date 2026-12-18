@@ -1,4 +1,4 @@
-export function getOnboardingCompletedItems({ profile, tasks = [], reports = [], meetings = [], user }) {
+export function getOnboardingCompletedItems({ profile, tasks = [], meetings = [], user }) {
   const userName = user?.full_name || user?.email || "";
   const assignedTasks = tasks.filter((task) => {
     const assignees = task.assignees || (task.assignee ? [task.assignee] : []);
@@ -15,6 +15,5 @@ export function getOnboardingCompletedItems({ profile, tasks = [], reports = [],
   if (profile?.full_name?.trim() && profile?.profile_image && profile?.department?.trim() && (profile?.skills || []).length) done.add("profile");
   if (hasDoneMeeting) done.add("meet_manager");
   if (assignedTasks.some((task) => task.status === "done")) done.add("first_task");
-  if (reports.some((report) => report.created_by_id === user?.id)) done.add("first_report");
   return done;
 }

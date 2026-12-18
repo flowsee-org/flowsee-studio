@@ -77,6 +77,16 @@ test('local authentication, permissions, persistence, uploads and logout', async
   assert.equal(siteContent.data.projects[0].name, 'Work A');
   assert.equal(siteContent.data.projects[1].name, 'Work B');
 
+  // Removed modules are fully gone from the entity API and digest endpoint.
+  for (const removed of ['Announcement', 'Sprint', 'WorkReport', 'Client', 'Contact', 'Deal']) {
+    assert.equal((await call(`${base}/entities/${removed}`, 'GET', undefined, admin)).status, 404, `${removed} must not be exposed`);
+  }
+  assert.equal((await call(`${base}/announcement/digest`, 'POST', {}, admin)).status, 404);
+  // Older backups that still contain removed entities remain restorable; only known entities are imported.
+  const legacy = new FormData();
+  legacy.append('file', new Blob([JSON.stringify({ entities: { Announcement: [{ id: 'legacy-a' }], Project: [{ id: 'legacy-p', name: 'Legacy' }] } })]), 'legacy-backup.json');
+  assert.equal((await fetch(origin + `${base}/restore`, { method: 'POST', headers: { Authorization: `Bearer ${admin}` }, body: legacy })).status, 200);
+
   assert.equal((await call('/api/apps/auth/login')).status, 404);
   assert.equal((await call('/api/apps/auth/logout', 'POST', {}, admin)).status, 200);
   assert.equal((await call(`${base}/entities/User/me`, 'GET', undefined, admin)).status, 401);

@@ -6,15 +6,11 @@ const MODULE_LABELS = {
   tasks: "تسک‌ها",
   projects: "پروژه‌ها",
   accounting: "مالی و هزینه‌ها",
-  work_reports: "گزارش کار",
   leave_requests: "مرخصی‌ها",
-  announcements: "اعلامیه‌ها",
   employees: "پرسنل",
   website_messages: "پیام‌های سایت",
   blog_content: "محتوای بلاگ",
   site_content: "مدیریت سایت",
-  goals: "اهداف و OKR",
-  sprints: "اسپرینت‌ها",
   meetings: "جلسات",
 };
 

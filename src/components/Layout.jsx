@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
-import { ChevronDown, LayoutDashboard, Wallet, BarChart3, Calendar, Users, FolderKanban, ClipboardList, ListTodo, Menu, Shield, LogOut, UserCircle, Sun, Moon, Megaphone, Flag, CalendarDays, Settings, AlertTriangle, X, RefreshCw, Send, Inbox, PanelRightClose, PanelRightOpen, BriefcaseBusiness, FileText, Key, Building, User } from "lucide-react";
+import { ChevronDown, LayoutDashboard, Wallet, BarChart3, Calendar, Users, FolderKanban, ListTodo, Menu, Shield, LogOut, UserCircle, Sun, Moon, CalendarDays, Settings, AlertTriangle, X, RefreshCw, Send, Inbox, PanelRightClose, PanelRightOpen, BriefcaseBusiness, FileText, Key } from "lucide-react";
 import { roleLabel } from "@/lib/roles";
 import NotificationCenter from "@/components/NotificationCenter";
 import { toast } from "@/components/ui/use-toast";
@@ -10,36 +10,28 @@ import { canAccessModule } from "@/lib/permissions";
 
 const allNavItems = [
   { to: "/", label: "داشبورد", icon: LayoutDashboard, end: true, adminOnly: false, module: "dashboard" },
-  { to: "/announcements", label: "اعلانات", icon: Megaphone, adminOnly: false, module: "announcements" },
   { to: "/accounting", label: "حسابداری", icon: Wallet, adminOnly: true, module: "accounting" },
   { to: "/reports", label: "گزارش", icon: BarChart3, adminOnly: true, module: "reports" },
   { to: "/meetings", label: "جلسه", icon: Calendar, adminOnly: false, module: "meetings" },
   { to: "/tasks", label: "تسک", icon: ListTodo, adminOnly: false, module: "tasks" },
   { to: "/projects", label: "پروژه", icon: FolderKanban, adminOnly: false, module: "projects" },
-  { to: "/work-reports", label: "گزارش کار", icon: ClipboardList, adminOnly: false, module: "work-reports" },
   { to: "/employees", label: "کارکنان", icon: Users, adminOnly: true, module: "employees" },
-  { to: "/sprints", label: "اسپرینت", icon: Flag, adminOnly: false, module: "sprints" },
   { to: "/leave-requests", label: "مرخصی", icon: CalendarDays, adminOnly: false, module: "leave-requests" },
   { to: "/settings", label: "تنظیمات", icon: Settings, adminOnly: true, module: "settings" },
   { to: "/admin", label: "پنل ادمین", icon: Shield, adminOnly: true, module: "admin" },
   { to: "/website-messages", label: "پیام‌های سایت", icon: Inbox, adminOnly: true, module: "website-messages" },
   { to: "/site-content", label: "نمونه‌کارها", icon: BriefcaseBusiness, adminOnly: true, module: "site-content" },
   { to: "/blog-content", label: "مقالات بلاگ", icon: FileText, adminOnly: true, module: "blog-content" },
-  { to: "/crm", label: "CRM مشتریان", icon: Users, adminOnly: false, module: "crm" },
-  { to: "/clients", label: "مشتریان", icon: Building, adminOnly: false, module: "clients" },
-  { to: "/contacts", label: "مخاطبین", icon: User, adminOnly: false, module: "contacts" },
-  { to: "/deals", label: "معاملات", icon: FolderKanban, adminOnly: false, module: "deals" },
   { to: "/passwords", label: "رمز عبور", icon: Key, adminOnly: false, module: "passwords" },
   { to: "/documents", label: "اسناد", icon: FileText, adminOnly: false, module: "documents" },
 ];
 
 const navGroups = [
   { label: "رموز و اسناد", routes: ["/passwords", "/documents"] },
-  { label: "محتوا و وب‌سایت", routes: ["/site-content", "/blog-content", "/website-messages", "/announcements"] },
-  { label: "پروژه و برنامه‌ریزی", routes: ["/projects", "/tasks", "/sprints", "/meetings", "/work-reports"] },
+  { label: "محتوا و وب‌سایت", routes: ["/site-content", "/blog-content", "/website-messages"] },
+  { label: "پروژه و برنامه‌ریزی", routes: ["/projects", "/tasks", "/meetings"] },
   { label: "مالی و گزارش‌ها", routes: ["/accounting", "/reports"] },
   { label: "مدیریت و تیم", routes: ["/employees", "/leave-requests", "/admin", "/settings"] },
-  { label: "ارتباطات و CRM", routes: ["/crm", "/clients", "/contacts", "/deals"] },
 ];
 function NavigationGroup({ group, items, pathname, onNavigate }) {
   const active = items.some(item => pathname === item.to || pathname.startsWith(item.to + "/"));

@@ -24,49 +24,6 @@ async function sendEmail(to, subject, html) {
   return transport.sendMail({ from: process.env.SMTP_FROM || 'Flowsee <noreply@localhost>', to, subject, html });
 }
 
-// --- Announcement email digest -------------------------------------------
-async function sendAnnouncementDigest() {
-  const store = db.entities["Announcement"] || [];
-  if (store.length === 0) return { sent: 0, message: "No announcements to digest" };
-  const users = db.users.filter((u) => u.is_active && u.role !== "superadmin");
-  if (users.length === 0) return { sent: 0, message: "No active non-superadmin users" };
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const recent = store.filter((a) => {
-    const d = new Date(a.created_date);
-    return d >= yesterday && (!a.expires_at || new Date(a.expires_at) >= yesterday);
-  });
-  if (recent.length === 0) return { sent: 0, message: "No recent announcements" };
-  const itemsHtml = recent
-    .map(
-      (a) => `
-    <tr style="border-bottom: 1px solid #eee;">
-      <td style="padding: 12px; font-weight: 600; color: #f97316;">${a.title || "بدون عنوان"}</td>
-    </tr>
-    <tr>
-      <td style="padding: 0 12px 16px; color: #333;">${a.body ? a.body.replace(/\n/g, "<br>") : ""}</td>
-    </tr>
-  `
-    )
-    .join("");
-  const html = `
-    <div style="font-family: Tahoma, Arial, sans-serif; direction: rtl; text-align: right; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;">
-      <h2 style="color: #f97316;">استودیو فلوسی — خلاصه اعلامیه‌های امروز</h2>
-      <p style="color: #666;">شما ${recent.length} اعلامیه جدید در ۲۴ ساعت گذشته دارید.</p>
-      <table style="width: 100%; border-collapse: collapse;">
-        ${itemsHtml}
-      </table>
-      <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
-      <p style="color: #999; font-size: 12px;">این ایمیل به صورت خودکار ارسال شده است. برای لغو اشتراک با مدیریت تماس بگیرید.</p>
-    </div>
-  `;
-  let sent = 0;
-  for (const user of users) {
-    await sendEmail(user.email, `خلاصه اعلامیه‌های امروز — ${recent.length} مورد`, html);
-    sent++;
-  }
-  return { sent, count: recent.length };
-}
-
 // --- Purge old soft-deleted records (admin) ------------------------------
 async function purgeDeleted(entityName, olderThanDays = 30) {
   const isUserEntity = entityName === "User";
@@ -90,12 +47,7 @@ const DATA_DIR = process.env.STUDIO_DATA_DIR || join(ROOT, ".local");
 const DB_FILE = join(DATA_DIR, "db.json");
 const OTP_INBOX = join(DATA_DIR, "otp-inbox.log");
 const KNOWN_ENTITIES = [
-  "Announcement",
   "AppSettings",
-  "Client",
-  "Comment",
-  "Contact",
-  "Deal",
   "ActivityLog",
   "AccountingPeriodLock",
   "BlogCategory",
@@ -113,12 +65,10 @@ const KNOWN_ENTITIES = [
   "Project",
   "Salary",
   "SiteProject",
-  "Sprint",
   "Tag",
   "Task",
   "TaskTemplate",
   "User",
-  "WorkReport",
 ];
 
 function saveDb() {
@@ -641,11 +591,11 @@ export async function handleRequest(req, res) {
         if (recordId) {
           const rec = store.find((r) => r.id === recordId && !r.deleted_at);
           if (!rec) return error(res, 404, `${entityName} not found`);
-          if (!manager && ['WorkReport', 'LeaveRequest', 'Notification'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id && rec.employee_id !== u.id) return error(res, 403, 'Forbidden');
+          if (!manager && ['LeaveRequest', 'Notification'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id && rec.employee_id !== u.id) return error(res, 403, 'Forbidden');
           return sendJson(res, 200, sanitize(rec));
         }
         let out = [...store];
-        if (!manager && ['WorkReport', 'LeaveRequest', 'Notification'].includes(entityName)) out = out.filter(r => r.created_by_id === u.id || r.user_id === u.id || r.employee_id === u.id);
+        if (!manager && ['LeaveRequest', 'Notification'].includes(entityName)) out = out.filter(r => r.created_by_id === u.id || r.user_id === u.id || r.employee_id === u.id);
         // Soft-deleted records are hidden from normal reads (delete undo keeps
         // them in the store; see the restore endpoint below).
         if (url.searchParams.get("includeDeleted") !== "1")
@@ -761,7 +711,7 @@ export async function handleRequest(req, res) {
         const body = JSON.parse(raw || "{}");
         const rec = store.find((r) => r.id === recordId && !r.deleted_at);
         if (!rec) return error(res, 404, `${entityName} not found`);
-        if (!manager && !isUserEntity && ['WorkReport', 'LeaveRequest', 'Notification', 'Announcement'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
+        if (!manager && !isUserEntity && ['LeaveRequest', 'Notification'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
         // Never let a document overwrite its own identity or audit fields.
         const { id: _id, created_date: _cd, created_by_id: _cbi, ...rest } = body;
         if (isUserEntity) {
@@ -907,21 +857,15 @@ export async function handleRequest(req, res) {
       const payload = String(req.headers['content-type'] || '').includes('multipart/form-data') ? parseMultipart(raw, req.headers['content-type']).find(p => p.filename)?.data : raw;
       if (!payload) return error(res, 400, 'No backup file');
       const body = JSON.parse(payload.toString('utf8'));
-      if (body.entities && typeof body.entities === 'object' && Object.entries(body.entities).every(([key, value]) => KNOWN_ENTITIES.includes(key) && key !== 'User' && Array.isArray(value))) {
-        Object.assign(db.entities, body.entities);
+      const restoreEntities = body.entities && typeof body.entities === 'object' && !Array.isArray(body.entities)
+        ? Object.fromEntries(Object.entries(body.entities).filter(([key, value]) => KNOWN_ENTITIES.includes(key) && key !== 'User' && Array.isArray(value)))
+        : null;
+      if (restoreEntities && Object.keys(restoreEntities).length > 0) {
+        Object.assign(db.entities, restoreEntities);
         saveDb();
         return sendJson(res, 200, { success: true, message: "Database restored" });
       }
       return error(res, 400, "Invalid backup format");
-    }
-
-    // --- Announcement digest (admin) --------------------------------------
-    if (method === "POST" && /\/announcement\/digest$/.test(path)) {
-      const u = getAuthUser(req);
-      if (!requireUser(res, u, "digest")) return undefined;
-      if (u.role !== "superadmin" && u.role !== "admin") return error(res, 403, "Only admins can send digest");
-      const result = await sendAnnouncementDigest();
-      return sendJson(res, 200, result);
     }
 
     // --- Purge soft-deleted records (admin) -------------------------------
