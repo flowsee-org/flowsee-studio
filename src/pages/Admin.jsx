@@ -7,7 +7,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import { appId } from "@/api/studioClient";
 import EmployeeForm from "@/components/EmployeeForm";
 import EmployeeProfile from "@/components/EmployeeProfile";
-import { MODULES } from "@/lib/permissions";
+import { defaultModuleAccessForRole } from "@/lib/permissions";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";
 import { buildUsersWorkbook, buildTasksWorkbook, buildExpensesAndIncomesWorkbook, downloadWorkbook } from "@/lib/excelExport";
 
@@ -39,14 +39,16 @@ export default function Admin() {
 
   const load = async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
-    const [u, e, i] = await Promise.all([
+    // Expense/Income are superadmin-only (accounting module). Non-superadmin
+    // admins must not request them, otherwise the whole page would fail.
+    const [uResult, eResult, iResult] = await Promise.allSettled([
       studio.entities.User.list(),
-      studio.entities.Expense.list(),
-      studio.entities.Income.list(),
+      isSuperadmin ? studio.entities.Expense.list() : Promise.resolve([]),
+      isSuperadmin ? studio.entities.Income.list() : Promise.resolve([]),
     ]);
-    setUsers(u);
-    setExpenses(e);
-    setIncomes(i);
+    if (uResult.status === "fulfilled") setUsers(uResult.value);
+    setExpenses(eResult.status === "fulfilled" ? eResult.value : []);
+    setIncomes(iResult.status === "fulfilled" ? iResult.value : []);
     if (!silent) setLoading(false);
   };
 
@@ -65,10 +67,11 @@ export default function Admin() {
 
   const handleInvite = async () => {
     if (!inviteEmail) return;
+    const roleToAssign = isSuperadmin ? inviteRole : (inviteRole === "superadmin" ? "user" : inviteRole);
     setInviting(true);
     setInviteMsg("");
     try {
-      await studio.users.inviteUser(inviteEmail, inviteRole);
+      await studio.users.inviteUser(inviteEmail, roleToAssign);
       setInviteMsg("دعوت‌نامه با موفقیت ارسال شد");
       setInviteEmail("");
       load();
@@ -80,10 +83,7 @@ export default function Admin() {
 
   const handleRoleChange = async (userId, newRole) => {
     try {
-      const updateData = { role: newRole };
-      if (newRole === "admin") {
-        updateData.module_access = MODULES.map((m) => m.id);
-      }
+      const updateData = { role: newRole, module_access: defaultModuleAccessForRole(newRole), module_sub_access: {} };
       await studio.entities.User.update(userId, updateData);
       load();
     } catch (err) {
@@ -278,7 +278,7 @@ export default function Admin() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className={`grid grid-cols-1 ${isSuperadmin ? "md:grid-cols-3" : ""} gap-4`}>
         <div className="bg-card rounded-2xl border border-border p-5">
           <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center mb-3">
             <Users className="w-5 h-5 text-blue-600" />
@@ -286,20 +286,24 @@ export default function Admin() {
           <p className="text-sm text-muted-foreground">کل کاربران</p>
           <p className="text-2xl font-bold mt-1">{faNum(users.length)}</p>
         </div>
-        <div className="bg-card rounded-2xl border border-border p-5">
-          <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center mb-3">
-            <TrendingUp className="w-5 h-5 text-green-600" />
+        {isSuperadmin && (
+          <div className="bg-card rounded-2xl border border-border p-5">
+            <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center mb-3">
+              <TrendingUp className="w-5 h-5 text-green-600" />
+            </div>
+            <p className="text-sm text-muted-foreground">کل درآمد</p>
+            <p className="text-2xl font-bold mt-1">{faNum(totalIncome)}</p>
           </div>
-          <p className="text-sm text-muted-foreground">کل درآمد</p>
-          <p className="text-2xl font-bold mt-1">{faNum(totalIncome)}</p>
-        </div>
-        <div className="bg-card rounded-2xl border border-border p-5">
-          <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center mb-3">
-            <TrendingDown className="w-5 h-5 text-red-600" />
+        )}
+        {isSuperadmin && (
+          <div className="bg-card rounded-2xl border border-border p-5">
+            <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center mb-3">
+              <TrendingDown className="w-5 h-5 text-red-600" />
+            </div>
+            <p className="text-sm text-muted-foreground">کل هزینه</p>
+            <p className="text-2xl font-bold mt-1">{faNum(totalExpense)}</p>
           </div>
-          <p className="text-sm text-muted-foreground">کل هزینه</p>
-          <p className="text-2xl font-bold mt-1">{faNum(totalExpense)}</p>
-        </div>
+        )}
       </div>
 
       {/* Invite user */}
@@ -326,7 +330,7 @@ export default function Admin() {
           >
             <option value="user">پرسنل</option>
             <option value="admin">مدیر</option>
-            <option value="superadmin">مدیرعامل</option>
+            {isSuperadmin && <option value="superadmin">مدیرعامل</option>}
           </select>
           <button
             onClick={handleInvite}
@@ -404,8 +408,12 @@ export default function Admin() {
           {users.map((u) => {
             const isSelf = u.id === user?.id;
             const isSuper = u.role === "superadmin";
-            const canDeactivate = !isSelf && !isSuper && (u.is_active !== false);
-            const canDelete = !isSelf && !isSuper && (u.role !== "admin" || isSuperadmin);
+            const isAdminTarget = u.role === "admin";
+            // Admins manage regular accounts only; another admin or a
+            // superadmin can only be managed by a superadmin.
+            const canManageTarget = !isSelf && !isSuper && (!isAdminTarget || isSuperadmin);
+            const canDeactivate = canManageTarget && (u.is_active !== false);
+            const canDelete = canManageTarget;
             const isDeactivated = u.is_active === false;
 
             return (
@@ -431,8 +439,8 @@ export default function Admin() {
                   </div>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-0 w-full sm:w-auto">
-                  {/* Role dropdown - only for non-superadmin, non-self */}
-                  {!isSelf && !isSuper && (
+                  {/* Role dropdown - only for accounts the actor may manage */}
+                  {canManageTarget && (
                     <select
                       value={u.role}
                       onChange={(e) => handleRoleChange(u.id, e.target.value)}
@@ -468,8 +476,8 @@ export default function Admin() {
                     </button>
                   )}
 
-                  {/* Reset password button - for all except self */}
-                  {!isSelf && (
+                  {/* Reset password button - for managed accounts */}
+                  {canManageTarget && (
                     <button
                       onClick={() => setResetPasswordTarget(u)}
                       className="w-full sm:w-auto justify-between text-xs text-primary hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-primary/5 sm:hover:bg-transparent"
@@ -479,20 +487,22 @@ export default function Admin() {
                   )}
 
                   {/* Permissions button */}
-                  <button
-                    onClick={() => setProfileFor({
-                      ...u,
-                      name: u.full_name || u.email,
-                      module_access: u.module_access,
-                    })}
-                    className="w-full sm:w-auto justify-between text-xs text-primary hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-primary/5 sm:hover:bg-transparent"
-                    title="مدیریت دسترسی‌ها و پروفایل"
-                  >
-                    <Shield className="w-3.5 h-3.5" /> دسترسی‌ها
-                  </button>
+                  {(isSelf || canManageTarget) && (
+                    <button
+                      onClick={() => setProfileFor({
+                        ...u,
+                        name: u.full_name || u.email,
+                        module_access: u.module_access,
+                      })}
+                      className="w-full sm:w-auto justify-between text-xs text-primary hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-primary/5 sm:hover:bg-transparent"
+                      title="مدیریت دسترسی‌ها و پروفایل"
+                    >
+                      <Shield className="w-3.5 h-3.5" /> دسترسی‌ها
+                    </button>
+                  )}
 
-                  {/* Force logout button - for all except self */}
-                  {!isSelf && (
+                  {/* Force logout button - for managed accounts */}
+                  {canManageTarget && (
                     <button
                       onClick={() => setForceLogoutTarget(u)}
                       className="w-full sm:w-auto justify-between text-xs text-orange-500 hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-orange-50/50 sm:hover:bg-transparent"
@@ -561,15 +571,17 @@ export default function Admin() {
         <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
           <RotateCcw className="w-5 h-5 text-primary" /> پشتیبان‌گیری و بازیابی
         </h2>
-        <p className="text-sm text-muted-foreground mb-4">دانلود یا بازیابی داده‌های برنامه؛ حساب‌های کاربری و رمزها بازیابی نمی‌شوند (فقط برای مدیرعامل)</p>
+        <p className="text-sm text-muted-foreground mb-4">دانلود خروجی اکسل کاربران و تسک‌ها؛ بکاپ کامل JSON و بازیابی فقط برای مدیرعامل</p>
         <div className="flex gap-3 flex-wrap">
-          <button
-            type="button"
-            onClick={exportJsonBackup}
-            className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
-          >
-            <RotateCcw className="w-5 h-5" /> دانلود بکاپ JSON
-          </button>
+          {isSuperadmin && (
+            <button
+              type="button"
+              onClick={exportJsonBackup}
+              className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
+            >
+              <RotateCcw className="w-5 h-5" /> دانلود بکاپ JSON
+            </button>
+          )}
           <button
             type="button"
             onClick={exportUsersExcel}
@@ -584,30 +596,34 @@ export default function Admin() {
           >
             <FileSpreadsheet className="w-5 h-5" /> اکسپورت تسک‌ها (Excel)
           </button>
-          <button
-            type="button"
-            onClick={exportExpensesExcel}
-            className="bg-amber-600 text-white px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
-          >
-            <FileSpreadsheet className="w-5 h-5" /> اکسپورت هزینه و درآمد (Excel)
-          </button>
+          {isSuperadmin && (
+            <button
+              type="button"
+              onClick={exportExpensesExcel}
+              className="bg-amber-600 text-white px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
+            >
+              <FileSpreadsheet className="w-5 h-5" /> اکسپورت هزینه و درآمد (Excel)
+            </button>
+          )}
         </div>
       </div>
 
       {/* Restore */}
-      <div className="bg-card rounded-2xl border border-border p-6">
-        <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
-          <Upload className="w-5 h-5 text-primary" /> بازیابی از بکاپ
-        </h2>
-        <p className="text-sm text-muted-foreground mb-4">فایل JSON بکاپ را انتخاب کنید. این عملیات داده‌های موجود را جایگزین می‌کند (فقط مدیرعامل).</p>
-        <label className="block border border-dashed border-input rounded-xl px-4 py-6 text-center text-sm text-muted-foreground cursor-pointer hover:bg-accent/30 flex items-center justify-center gap-2">
-          <Upload className="w-4 h-4" /> انتخاب فایل بکاپ
-          <input type="file" accept=".json,application/json" className="hidden" onChange={handleRestoreUpload} disabled={restoring} />
-        </label>
-        {restoreMsg && (
-          <p className={`text-sm mt-3 ${restoreMsg.startsWith("✅") ? "text-green-600" : "text-red-500"}`}>{restoreMsg}</p>
-        )}
-      </div>
+      {isSuperadmin && (
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
+            <Upload className="w-5 h-5 text-primary" /> بازیابی از بکاپ
+          </h2>
+          <p className="text-sm text-muted-foreground mb-4">فایل JSON بکاپ را انتخاب کنید. این عملیات داده‌های موجود را جایگزین می‌کند (فقط مدیرعامل).</p>
+          <label className="block border border-dashed border-input rounded-xl px-4 py-6 text-center text-sm text-muted-foreground cursor-pointer hover:bg-accent/30 flex items-center justify-center gap-2">
+            <Upload className="w-4 h-4" /> انتخاب فایل بکاپ
+            <input type="file" accept=".json,application/json" className="hidden" onChange={handleRestoreUpload} disabled={restoring} />
+          </label>
+          {restoreMsg && (
+            <p className={`text-sm mt-3 ${restoreMsg.startsWith("✅") ? "text-green-600" : "text-red-500"}`}>{restoreMsg}</p>
+          )}
+        </div>
+      )}
 
       {profileFor && (
         <EmployeeProfile

@@ -22,21 +22,15 @@ const excludedTaskAssigneeNames = new Set([
 ].map(normalizeKey));
 
 export async function loadTeamMembers() {
-  let users = [];
-  let employees = [];
-  try {
-    [users, employees] = await Promise.all([
-      studio.entities.User.list(),
-      studio.entities.Employee.list(),
-    ]);
-  } catch {
-    // Non-admin users may not be able to list all users; try employees only
-    try {
-      employees = await studio.entities.Employee.list();
-    } catch {
-      employees = [];
-    }
-  }
+  // The Employee entity is superadmin-only, while the User directory stays
+  // readable for active users (needed by assignee/participant pickers). Load
+  // both independently so a 403 on Employee never empties the user directory.
+  const [usersResult, employeesResult] = await Promise.allSettled([
+    studio.entities.User.list(),
+    studio.entities.Employee.list(),
+  ]);
+  const users = usersResult.status === "fulfilled" && Array.isArray(usersResult.value) ? usersResult.value : [];
+  const employees = employeesResult.status === "fulfilled" && Array.isArray(employeesResult.value) ? employeesResult.value : [];
   const merged = [];
   const seenEmails = new Set();
   const seenNames = new Set();

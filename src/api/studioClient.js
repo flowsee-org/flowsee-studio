@@ -77,6 +77,10 @@ export const studio = {
     redirectToLogin: () => window.location.assign('/login'),
   },
   users: { inviteUser: (user_email, role) => request(`${base}/runtime/users/invite-user`, 'POST', { user_email, role }) },
+  vault: {
+    logAccess: ({ entity_type, entity_id, action = 'view', field = '' }) =>
+      request(`${base}/vault/access`, 'POST', { entity_type, entity_id, action, field }),
+  },
   integrations: { Core: {
     UploadFile: ({ file }) => { const form = new FormData(); form.append('file', file); return request(`${base}/integration-endpoints/Core/UploadFile`, 'POST', form); },
     InvokeLLM: body => request(`${base}/integration-endpoints/Core/InvokeLLM`, 'POST', body),

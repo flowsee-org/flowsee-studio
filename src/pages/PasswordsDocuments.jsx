@@ -100,15 +100,26 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
     }
   };
 
-  const toggleValue = (id) => {
-    const next = new Set(showValue);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    setShowValue(next);
+  // The vault is team-shared; every reveal/copy is recorded in VaultAccessLog
+  // so the team can audit who viewed which secret. Logging is best-effort and
+  // never blocks the UI.
+  const logVaultAccess = (item, action, field = "") => {
+    if (!item?.id) return;
+    studio.vault.logAccess({ entity_type: entityName, entity_id: item.id, action, field }).catch(() => {});
   };
 
-  const copyValue = async (value, label) => {
+  const toggleValue = (item) => {
+    const wasRevealed = showValue.has(item.id);
+    const next = new Set(showValue);
+    if (wasRevealed) next.delete(item.id); else next.add(item.id);
+    setShowValue(next);
+    logVaultAccess(item, wasRevealed ? "hide" : "reveal", "value");
+  };
+
+  const copyValue = async (value, label, item, field = "") => {
     try {
       await navigator.clipboard.writeText(value);
+      logVaultAccess(item, "copy", field);
       toast({ title: "کپی شد", description: `${label} در کلیپ‌بورد کپی شد.` });
     } catch {
       toast({ title: "کپی انجام نشد", description: "لطفاً مقدار را به‌صورت دستی کپی کنید.", variant: "destructive" });
@@ -202,7 +213,7 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                             <span className="text-muted-foreground">—</span>
                           )}
                           <button
-                            onClick={(e) => { e.stopPropagation(); copyValue(item.username || "", "نام کاربری"); }}
+                            onClick={(e) => { e.stopPropagation(); copyValue(item.username || "", "نام کاربری", item, "username"); }}
                             disabled={!item.username}
                             className="p-1 text-muted-foreground hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed"
                             title="کپی نام کاربری"
@@ -222,14 +233,14 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                             <span className="text-xs text-muted-foreground">••••••••</span>
                           )}
                           <button
-                            onClick={(e) => { e.stopPropagation(); toggleValue(item.id); }}
+                            onClick={(e) => { e.stopPropagation(); toggleValue(item); }}
                             className="p-1 text-muted-foreground hover:text-primary"
                             title={revealed ? "پنهان کردن" : "نمایش"}
                           >
                             {revealed ? <Lock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
                           </button>
                           <button
-                            onClick={(e) => { e.stopPropagation(); copyValue(item.value, "رمز عبور"); }}
+                            onClick={(e) => { e.stopPropagation(); copyValue(item.value, "رمز عبور", item, "value"); }}
                             className="p-1 text-muted-foreground hover:text-primary"
                             title="کپی رمز عبور"
                           >

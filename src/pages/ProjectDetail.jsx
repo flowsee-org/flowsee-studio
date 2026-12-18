@@ -4,6 +4,7 @@ import { studio } from "@/api/studioClient";
 import { ArrowRight, Users, ListTodo, FolderKanban, UserCircle, Flag, File, MessageSquare, DollarSign, CheckSquare, TrendingUp, TrendingDown } from "lucide-react";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
 import TaskDetail from "@/components/TaskDetail";
+import { useAuth } from "@/lib/AuthContext";
 
 const statusLabels = { active: "فعال", completed: "تکمیل شده", paused: "متوقف شده" };
 const statusColors = { active: "bg-green-100 text-green-700", completed: "bg-blue-100 text-blue-700", paused: "bg-amber-100 text-amber-700" };
@@ -13,6 +14,7 @@ const taskStatusColors = { todo: "bg-slate-100 text-slate-600", in_progress: "bg
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isSuperadmin } = useAuth();
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -23,19 +25,23 @@ export default function ProjectDetail() {
 
   useEffect(() => {
     (async () => {
-      const [allProjects, allTasks, allExpenses, allIncomes] = await Promise.all([
+      // Expense/Income belong to the superadmin-only accounting module. Never
+      // request them for other users; load every source independently.
+      const results = await Promise.allSettled([
         studio.entities.Project.list(),
         studio.entities.Task.list(),
-        studio.entities.Expense.list(),
-        studio.entities.Income.list(),
+        isSuperadmin ? studio.entities.Expense.list() : Promise.resolve([]),
+        isSuperadmin ? studio.entities.Income.list() : Promise.resolve([]),
       ]);
+      const valueOf = (r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []);
+      const [allProjects, allTasks, allExpenses, allIncomes] = results.map(valueOf);
       setProject(allProjects.find((p) => p.id === id));
       setTasks(allTasks.filter((t) => t.project_id === id || (Array.isArray(t.project_ids) && t.project_ids.includes(id))));
       setExpenses(allExpenses.filter((e) => e.project_id === id));
       setIncomes(allIncomes.filter((i) => i.project_id === id));
       setLoading(false);
     })();
-  }, [id]);
+  }, [id, isSuperadmin]);
 
   if (loading)
     return (
@@ -112,7 +118,7 @@ export default function ProjectDetail() {
             { id: 'tasks', label: 'تسک‌ها', icon: ListTodo, count: tasks.length },
             { id: 'files', label: 'فایل‌ها', icon: File, count: project.files?.length || 0 },
             { id: 'updates', label: 'به‌روزرسانی‌ها', icon: MessageSquare, count: project.status_updates?.length || 0 },
-            { id: 'budget', label: 'بودجه', icon: DollarSign },
+            ...(isSuperadmin ? [{ id: 'budget', label: 'بودجه', icon: DollarSign }] : []),
           ].map((tab) => (
             <button
               key={tab.id}
@@ -135,6 +141,7 @@ export default function ProjectDetail() {
       <div className="p-4 sm:p-6">
         {activeTab === 'overview' && (
           <>
+            {isSuperadmin && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-card rounded-2xl border border-border p-5">
               <div className="flex items-center gap-3 mb-3">
@@ -181,6 +188,7 @@ export default function ProjectDetail() {
               </div>
             </div>
           </div>
+            )}
 
           {/* Manager & Members */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
@@ -337,7 +345,7 @@ export default function ProjectDetail() {
         </div>
       )}
 
-      {activeTab === 'budget' && (
+      {activeTab === 'budget' && isSuperadmin && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-card rounded-2xl border border-border p-5">
