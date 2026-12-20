@@ -39,45 +39,62 @@ jobs:
       - name: Collect repo & dependency signals
         run: |
           set -e
-          echo "### Recent commits" > audit_context.md
-          git log -n 15 --oneline >> audit_context.md || true
+          {
+            echo "### Recent commits"
+            git log -n 15 --oneline || true
 
-          echo -e "\n### Node / Next.js manifests" >> audit_context.md
-          find . -maxdepth 3 -name "package.json" -not -path "*/node_modules/*" -exec head -n 120 {} + >> audit_context.md || true
+            echo -e "\n### Project scope (flowsee-studio)"
+            echo "- Frontend SPA (React 18 + Vite 6 + Tailwind): src/"
+            echo "- Backend API (Node.js ESM + JSON DB): backend/server.mjs, backend/local-backend.mjs"
 
-          echo -e "\n### Lockfiles & other manifests" >> audit_context.md
-          ls -la composer.json requirements.txt pyproject.toml pnpm-lock.yaml package-lock.json yarn.lock 2>/dev/null >> audit_context.md || true
+            echo -e "\n### Outdated npm packages (summary)"
+            if [ -f package.json ]; then
+              npm outdated --json 2>/dev/null | jq -r 'to_entries[] | "- \(.key): current=\(.value.current // "?") wanted=\(.value.wanted // "?") latest=\(.value.latest // "?")"' 2>/dev/null | head -n 60 || echo "(none or unable to check)"
+            fi
 
-          echo -e "\n### npm outdated (best-effort)" >> audit_context.md
-          if [ -f package.json ]; then
-            npm outdated --json 2>/dev/null | head -c 8000 >> audit_context.md || true
-          fi
+            echo -e "\n### Backend outdated npm packages (if separate)"
+            if [ -f backend/package.json ]; then
+              (cd backend && npm outdated --json 2>/dev/null | jq -r 'to_entries[] | "- \(.key): current=\(.value.current // "?") wanted=\(.value.wanted // "?") latest=\(.value.latest // "?")"' 2>/dev/null | head -n 40 || echo "(none or unable to check)")
+            fi
+
+            echo -e "\n### Static code signals (AI bloat / debt scan)"
+            echo "src files count: $(find src -type f 2>/dev/null | wc -l)"
+            echo "backend files count: $(find backend -type f 2>/dev/null | wc -l)"
+            echo "TODO/FIXME/HACK markers:"
+            grep -rnE "TODO|FIXME|HACK|XXX" src backend 2>/dev/null | head -n 25 || true
+          } > audit_context.md
 
       - name: Prepare OpenCode maintenance prompt
         run: |
           cat <<'EOF' > prompt.txt
-          You are acting as a technical maintenance reviewer for flowsee-studio.
-          Review the attached context (recent commits, manifests, outdated signals) and produce a concise Persian action report covering:
-          1. Code quality & risk hotspots (especially recent changes / auth / API / build risks)
-          2. Dependency & patch review (breaking vs safe patch/minor updates, security checks)
-          3. Prioritized engineering tasks (P0/P1/P2) with clear acceptance criteria
-          Do not assume runtime network access to external registries if offline; flag what needs manual verification.
+          You are acting as a read-only technical maintenance reviewer for flowsee-studio (studio.flowsee.ir).
+          DO NOT modify any code or open fix PRs; ONLY report findings for the Issue tracker so humans can fix them one by one.
+          Focus on: src/ (React 18 + Vite 6) and backend/ (server.mjs, local-backend.mjs).
+          Categorize findings strictly into these 4 sections in Persian:
+          1. کد تکراری، helperهای بلااستفاده، کامنت‌ها و فایل‌های رهاشده
+          2. کوئری‌ها و رندرهای غیرضروری (re-renderهای بی‌دلیل در React یا خواندن/نوشتن سنگین در JSON DB)
+          3. نقاط امنیتی و احراز هویت (به‌ویژه بررسی دقیق RBAC جدید و deny-by-default و دسترسی به vault و ارتباط با API لاراول)
+          4. پچ‌های امنیتی و آپدیت‌های minor/patch ایمن در برابر majorهای پرریسک
           EOF
-          echo "Prompt ready. OPENCODE_API_KEY is available in environment."
+          echo "Prompt ready."
 
       - name: Open or update GitHub Issue report
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            const contextText = fs.readFileSync('audit_context.md', 'utf8').slice(0, 12000);
+            const contextText = fs.readFileSync('audit_context.md', 'utf8').slice(0, 32000);
             const title = 'OpenCode 3-Day Maintenance & Dependency Audit (flowsee-studio)';
             const marker = '<!-- opencode-maintenance-report -->';
             const body = [
               marker,
               `گزارش دوره‌ای بررسی پروژه (\`${context.repo.owner}/${context.repo.repo}\` - \`main\`)`,
               '',
-              'این Issue برای پیگیری تسک‌های بهبود کد، بررسی پچ‌ها و آپدیت کتابخانه‌ها ایجاد شده است.',
+              'این Issue صرفاً برای **گزارش‌دهی و لیست کردن تسک‌ها** است (هیچ کدی به‌صورت خودکار تغییر داده نمی‌شود):',
+              '1. کد تکراری / helperهای بلااستفاده / کامنت‌ها و فایل‌های رهاشده',
+              '2. کوئری‌ها و رندرهای غیرضروری (re-render یا I/O سنگین JSON DB)',
+              '3. نقاط امنیتی و احراز هویت (به‌ویژه RBAC و deny-by-default)',
+              '4. پچ‌های امنیتی و آپدیت‌های minor/patch ایمن در برابر majorهای پرریسک',
               '',
               '<details><summary>خلاصه سیگنال‌های جمع‌آوری‌شده</summary>',
               '',
@@ -110,3 +127,7 @@ jobs:
                 body
               });
             }
+
+      - name: Cleanup temp files
+        if: always()
+        run: rm -f audit_context.md prompt.txt
