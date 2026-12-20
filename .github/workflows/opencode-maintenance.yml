@@ -1,0 +1,112 @@
+name: OpenCode Maintenance Audit
+
+on:
+  schedule:
+    # هر ۳ روز یک‌بار (04:00 UTC)
+    - cron: "0 4 */3 * *"
+  workflow_dispatch: {}
+
+jobs:
+  audit-project:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 20
+
+      - name: Sign in to OpenCode (OIDC)
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=sk_1c34434a-7817-4011-a32a-946c23b0746e \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+
+      - name: Collect repo & dependency signals
+        run: |
+          set -e
+          echo "### Recent commits" > audit_context.md
+          git log -n 15 --oneline >> audit_context.md || true
+
+          echo -e "\n### Node / Next.js manifests" >> audit_context.md
+          find . -maxdepth 3 -name "package.json" -not -path "*/node_modules/*" -exec head -n 120 {} + >> audit_context.md || true
+
+          echo -e "\n### Lockfiles & other manifests" >> audit_context.md
+          ls -la composer.json requirements.txt pyproject.toml pnpm-lock.yaml package-lock.json yarn.lock 2>/dev/null >> audit_context.md || true
+
+          echo -e "\n### npm outdated (best-effort)" >> audit_context.md
+          if [ -f package.json ]; then
+            npm outdated --json 2>/dev/null | head -c 8000 >> audit_context.md || true
+          fi
+
+      - name: Prepare OpenCode maintenance prompt
+        run: |
+          cat <<'EOF' > prompt.txt
+          You are acting as a technical maintenance reviewer for flowsee-studio.
+          Review the attached context (recent commits, manifests, outdated signals) and produce a concise Persian action report covering:
+          1. Code quality & risk hotspots (especially recent changes / auth / API / build risks)
+          2. Dependency & patch review (breaking vs safe patch/minor updates, security checks)
+          3. Prioritized engineering tasks (P0/P1/P2) with clear acceptance criteria
+          Do not assume runtime network access to external registries if offline; flag what needs manual verification.
+          EOF
+          echo "Prompt ready. OPENCODE_API_KEY is available in environment."
+
+      - name: Open or update GitHub Issue report
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const contextText = fs.readFileSync('audit_context.md', 'utf8').slice(0, 12000);
+            const title = 'OpenCode 3-Day Maintenance & Dependency Audit (flowsee-studio)';
+            const marker = '<!-- opencode-maintenance-report -->';
+            const body = [
+              marker,
+              `گزارش دوره‌ای بررسی پروژه (\`${context.repo.owner}/${context.repo.repo}\` - \`main\`)`,
+              '',
+              'این Issue برای پیگیری تسک‌های بهبود کد، بررسی پچ‌ها و آپدیت کتابخانه‌ها ایجاد شده است.',
+              '',
+              '<details><summary>خلاصه سیگنال‌های جمع‌آوری‌شده</summary>',
+              '',
+              '```text',
+              contextText,
+              '```',
+              '</details>'
+            ].join('\n');
+
+            const issues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50
+            });
+            const existing = issues.data.find(i => i.body && i.body.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body
+              });
+            }
