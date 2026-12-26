@@ -1,24 +1,24 @@
-# گزارش تست سریع استودیو فلوسی
+# Flowsee Studio quick test report
 
-تاریخ: ۲۰۲۶/۰۹/۲۵ — ۱۴۰۵/۰۷/۰۳  
-سایت: https://studio.flowsee.ir  
-محیط: نسخه آزمایشی، مرورگر Chrome، نشست موجود مدیرعامل  
-نسخه مشاهده‌شده: `assets/index-Qqn4BZ7f.js`
+Date: 2026/09/25 — 1405/07/03
+Site: https://studio.flowsee.ir
+Environment: test build, Chrome browser, existing CEO session
+Observed bundle: `assets/index-Qqn4BZ7f.js`
 
-## نتیجه
+## Result
 
-۱۵ صفحه اصلی بررسی شد: ۱۲ صفحه نمایش داده شدند و ۳ صفحه با خطای جاوااسکریپت سفید شدند. بازشدن ۱۱ فرم یا پنجره نیز بررسی شد. در فرم «هدف جدید»، سال پیش‌فرض اشتباه بود.
+15 main pages were checked: 12 rendered and 3 went white with JavaScript errors. Opening 11 forms or dialogs was also checked. In the "New Goal" form, the default year was wrong.
 
-طبق درخواست کاربر هیچ رکوردی ایجاد، ویرایش یا حذف نشد؛ هیچ فرم ثبت، دعوت‌نامه ارسال یا تنظیماتی ذخیره نشد. بازشدن صفحه یا فرم به معنای تأیید عملکرد ذخیره‌سازی نیست.
+At the user's request, nothing was created, edited or deleted; no form was submitted, no invitation sent and no setting saved. Opening a page or form does not confirm that storage works.
 
-## ایرادهای قابل بازتولید
+## Reproducible issues
 
-### ۱. حسابداری باز نمی‌شود — اولویت بالا
+### 1. Accounting does not open — high priority
 
-- مسیر: `/accounting`
-- بازتولید: با نشست مدیرعامل، صفحه حسابداری را باز کنید.
-- انتظار: نمایش حسابداری و کنترل‌های آن.
-- مشاهده: صفحه خالی و خطای زیر در Console.
+- Path: `/accounting`
+- Reproduce: with the CEO session, open the Accounting page.
+- Expected: Accounting and its controls are displayed.
+- Observed: blank page with the following Console error.
 
 ```text
 ReferenceError: Cannot access 'Y' before initialization
@@ -26,13 +26,13 @@ at Wke (https://studio.flowsee.ir/assets/index-Qqn4BZ7f.js:904:34049)
 2026-09-25T16:34:56.756Z
 ```
 
-این خطا به استفاده از یک متغیر پیش از مقداردهی مربوط است؛ برای تعیین متغیر اصلی و محل اصلاح باید کد صفحه یا source map بررسی شود. `Y` نام موجود در فایل فشرده‌شده است.
+This error is caused by using a variable before it is initialized; to find the underlying variable and fix location, the page code or source map must be inspected. `Y` is the name in the minified bundle.
 
-### ۲. گزارش‌ها باز نمی‌شود — اولویت بالا
+### 2. Reports does not open — high priority
 
-- مسیر: `/reports`
-- بازتولید: صفحه «گزارش‌ها» را باز کنید؛ این صفحه با «گزارش کار» متفاوت است.
-- مشاهده: صفحه خالی و خطای زیر.
+- Path: `/reports`
+- Reproduce: open the "Reports" page; this page is different from "Work Report".
+- Observed: blank page with the following error.
 
 ```text
 ReferenceError: X is not defined
@@ -40,13 +40,13 @@ at Gke (https://studio.flowsee.ir/assets/index-Qqn4BZ7f.js:904:56996)
 2026-09-25T16:35:27.936Z
 ```
 
-ارجاع تعریف‌نشده باید در کد اصلی بررسی شود. از روی این پیام به‌تنهایی نمی‌توان نتیجه گرفت که X حتماً یک آیکون است.
+The undefined reference must be checked in the source code. From this message alone it cannot be concluded that X is necessarily an icon.
 
-### ۳. کارکنان باز نمی‌شود — اولویت بالا
+### 3. Employees does not open — high priority
 
-- مسیر: `/employees`
-- بازتولید: صفحه کارکنان را باز کنید.
-- مشاهده: صفحه خالی و خطای زیر.
+- Path: `/employees`
+- Reproduce: open the Employees page.
+- Observed: blank page with the following error.
 
 ```text
 ReferenceError: useDeleteUndo is not defined
@@ -54,59 +54,59 @@ at WLe (https://studio.flowsee.ir/assets/index-Qqn4BZ7f.js:981:17425)
 2026-09-25T16:38:14.377Z
 ```
 
-تعریف یا import مربوط به `useDeleteUndo` باید بررسی شود. تا رفع این خطا، کنترل‌های صفحه کارکنان قابل بررسی نیستند.
+The definition or import of `useDeleteUndo` must be checked. Until this error is fixed, the Employees page controls cannot be inspected.
 
-### ۴. سال پیش‌فرض هدف جدید اشتباه است — اولویت متوسط
+### 4. New Goal default year is wrong — medium priority
 
-- مسیر: `/goals`
-- بازتولید: «هدف جدید» را بزنید و فیلد سال را ببینید.
-- مشاهده: سال `1404` و فصل پاییز.
-- انتظار: برای ایجاد هدف جدید در تاریخ این بررسی، سال جاری `1405` یا انتخاب آگاهانه کاربر.
-- اثر: احتمال ثبت هدف در سال گذشته در صورت توجه نکردن کاربر. ثبت واقعی انجام نشده است.
+- Path: `/goals`
+- Reproduce: click "New Goal" and look at the year field.
+- Observed: year `1404` and autumn season.
+- Expected: for creating a new goal on the date of this test, the current year `1405`, or a deliberate user choice.
+- Impact: a goal may accidentally be recorded in last year if the user does not notice. No real record was created.
 
-## پوشش صفحات
+## Page coverage
 
-| بخش | مسیر | نتیجه نمایش |
+| Section | Path | Display result |
 |---|---|---|
-| داشبورد | `/` | باز شد |
-| اعلانات | `/announcements` | باز شد |
-| حسابداری | `/accounting` | خطای مانع نمایش |
-| گزارش‌ها | `/reports` | خطای مانع نمایش |
-| جلسات | `/meetings` | باز شد |
-| تسک‌ها | `/tasks` | باز شد |
-| پروژه‌ها | `/projects` | باز شد |
-| گزارش کار | `/work-reports` | باز شد |
-| کارکنان | `/employees` | خطای مانع نمایش |
-| اسپرینت‌ها | `/sprints` | باز شد |
-| اهداف | `/goals` | باز شد؛ سال پیش‌فرض فرم مشکل دارد |
-| مرخصی‌ها | `/leave-requests` | باز شد |
-| تنظیمات | `/settings` | باز شد |
-| پنل ادمین | `/admin` | باز شد |
-| پروفایل من | `/profile` | باز شد |
+| Dashboard | `/` | Opened |
+| Announcements | `/announcements` | Opened |
+| Accounting | `/accounting` | Rendering-blocking error |
+| Reports | `/reports` | Rendering-blocking error |
+| Meetings | `/meetings` | Opened |
+| Tasks | `/tasks` | Opened |
+| Projects | `/projects` | Opened |
+| Work Report | `/work-reports` | Opened |
+| Employees | `/employees` | Rendering-blocking error |
+| Sprints | `/sprints` | Opened |
+| Goals | `/goals` | Opened; the form's default year is wrong |
+| Leave Requests | `/leave-requests` | Opened |
+| Settings | `/settings` | Opened |
+| Admin Panel | `/admin` | Opened |
+| My Profile | `/profile` | Opened |
 
-پنجره‌ها/فرم‌های بازشده: اعلان جدید، ثبت جلسه، پروژه جدید، تسک جدید، ثبت گزارش کار، هدف جدید، درخواست مرخصی، اسپرینت جدید، درخواست تسک، فهرست قالب‌های تسک و قالب تسک جدید.
+Dialogs/forms opened: New Announcement, Log Meeting, New Project, New Task, Log Work Report, New Goal, Leave Request, New Sprint, Task Request, Task Templates list and New Task Template.
 
-فرم تنظیمات و پروفایل نیز در خود صفحات نمایش داده شدند، اما ذخیره‌سازی آن‌ها آزموده نشد. داده‌های عملیاتی اغلب خالی بودند؛ این وضعیت آزمون نمایش ردیف‌ها، جزئیات، ویرایش، نمودارهای دارای داده و محاسبات را محدود می‌کند. پیام موقت «کارمندی ثبت نشده» هنگام بارگذاری فرم پروژه بعداً با فهرست کاربران جایگزین شد؛ آن را خطای قطعی محسوب نکردیم.
+The Settings and Profile forms were also shown inside their pages, but saving them was not tested. Operational data was mostly empty; this limits testing of row display, details, editing, charts with data and calculations. The temporary "No employee registered" message while the project form loaded was later replaced by the user list; we did not count it as a definite bug.
 
-## روش تکرار تست سریع پس از هر اصلاح
+## How to repeat this quick test after each fix
 
-۱. در Chrome سایت را باز کنید و با F12 بخش Console را کنار صفحه نگه دارید. خطاهای قبلی را پاک کنید تا خطای هر صفحه با صفحه قبلی اشتباه نشود.
+1. Open the site in Chrome and keep the Console section next to the page with F12. Clear previous errors so each page's error is not confused with the previous page's.
 
-۲. هر ۱۵ مسیر جدول را باز کنید. به صفحه سفید، بارگذاری بی‌پایان، پیام خطا و نبودن کنترل‌های مورد انتظار توجه کنید.
+2. Open all 15 paths in the table. Watch for white pages, endless loading, error messages and missing expected controls.
 
-۳. در هر بخش، فرم جدید را باز کنید؛ فیلدها، تاریخ‌های پیش‌فرض و فهرست افراد را ببینید. تا پایان بارگذاری فهرست‌ها صبر کنید. در تست بدون تغییر داده، فرم را بدون ثبت ببندید.
+3. In each section, open the New form; inspect the fields, default dates and people lists. Wait until the lists finish loading. In the no-data-change test, close forms without submitting.
 
-۴. برای هر ایراد این چهار مورد را ثبت کنید: آدرس صفحه، دکمه یا مراحل بازتولید، نتیجه مورد انتظار، نتیجه واقعی به‌همراه اولین خطای Console. در صورت نیاز، درخواست ناموفق را در Network بررسی کنید؛ همه پاسخ‌های 401 یا 403 الزاماً باگ نیستند و به وضعیت ورود و محدودیت دسترسی بستگی دارند.
+4. For each issue record these four items: page URL, button or reproduction steps, expected result, actual result with the first Console error. If needed, inspect the failed request in Network; not every 401 or 403 response is necessarily a bug — it depends on login state and access limits.
 
-۵. پس از رفع خطاهای کد، همین مسیرها را دوباره بررسی کنید. موفق بودن build به‌تنهایی کافی نیست؛ اجرای صفحه می‌تواند همچنان با ارجاع تعریف‌نشده متوقف شود. بررسی کد با قواعد تشخیص نام‌های تعریف‌نشده و بررسی importهای JSX، مکمل تست مرورگر است.
+5. After fixing the code errors, re-check the same paths. A successful build alone is not enough; page execution can still stop on an undefined reference. Code inspection with undefined-name diagnostics and JSX import checks complements browser testing.
 
-## آزمون‌های باقی‌مانده برای مرحله بعد
+## Remaining tests for the next stage
 
-- ایجاد، ویرایش و حذف داده، و بررسی ماندگاری تغییرات بعد از refresh.
-- اعتبارسنجی فرم‌های ناقص یا نامعتبر.
-- نقش‌های پرسنل و مدیر و کنترل دسترسی هر نقش.
-- فیلترها و جستجو با داده قابل مقایسه، جزئیات رکوردها و نمودارهای دارای داده.
-- ارسال ایمیل، ورود و خروج، آپلود، خروجی‌ها و بازیابی بکاپ.
-- نمایش و تعامل روی موبایل و مرورگرهای دیگر.
+- Creating, editing and deleting data, and verifying that changes persist after refresh.
+- Validation of incomplete or invalid forms.
+- Staff and manager roles and access control per role.
+- Filters and search with comparable data, record details and charts with data.
+- Email sending, login and logout, uploads, exports and backup restore.
+- Display and interaction on mobile and other browsers.
 
-این موارد در بررسی فعلی تأیید نشده‌اند. ابتدا سه صفحه خراب اصلاح شوند، سپس خطای سال هدف، و بعد تست عملکرد با داده آزمایشی در محیط مجاز انجام شود.
+These items were not verified in the current test. First fix the three broken pages, then the goal-year error, and then test functionality with test data in an authorized environment.
