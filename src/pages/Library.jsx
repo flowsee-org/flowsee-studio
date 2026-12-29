@@ -417,22 +417,18 @@ export default function Library() {
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium block">تاریخ امانت</label>
-                  <PersianDatePicker
-                    value={form.borrowed_at}
-                    onChange={(v) => setForm((f) => ({ ...f, borrowed_at: v }))}
-                    placeholder="انتخاب تاریخ"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium block">موعد بازگشت</label>
-                  <PersianDatePicker
-                    value={form.due_date}
-                    onChange={(v) => setForm((f) => ({ ...f, due_date: v }))}
-                    placeholder="انتخاب تاریخ"
-                  />
-                </div>
+                <PersianDatePicker
+                  label="تاریخ امانت"
+                  value={form.borrowed_at}
+                  onChange={(v) => setForm((f) => ({ ...f, borrowed_at: v }))}
+                  placeholder="انتخاب تاریخ"
+                />
+                <PersianDatePicker
+                  label="موعد بازگشت"
+                  value={form.due_date}
+                  onChange={(v) => setForm((f) => ({ ...f, due_date: v }))}
+                  placeholder="انتخاب تاریخ"
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium block">یادداشت</label>
