@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { normalizeSubtasks } from "./subtasks.js";
 import { formatPersianNumber as faNum } from "./number-format.js";
+import { getTaskProjectIds, formatProjectNames } from "./taskProjects.js";
 
 const MODULE_LABELS = {
   tasks: "تسک‌ها",
@@ -140,11 +141,6 @@ export function buildUsersWorkbook(userList = []) {
  * Generates an Excel workbook for Tasks
  */
 export function buildTasksWorkbook(taskList = [], projectList = []) {
-  const projMap = new Map();
-  projectList.forEach((p) => {
-    if (p?.id) projMap.set(String(p.id), p.name);
-  });
-
   const columns = [
     { header: "ردیف", minWidth: 8 },
     { header: "شماره تسک", minWidth: 12 },
@@ -164,7 +160,11 @@ export function buildTasksWorkbook(taskList = [], projectList = []) {
   ];
 
   const rows = taskList.map((t, index) => {
-    const projName = projMap.get(String(t.project_id)) || t.project_name || t.project?.name || "بدون پروژه";
+    const projName = formatProjectNames(
+      getTaskProjectIds(t),
+      projectList,
+      t.project_name || t.project?.name || ""
+    ) || "بدون پروژه";
     const statusText = STATUS_LABELS[t.status] || (t.archived ? "آرشیو شده" : t.status || "در انتظار");
     const priorityText = PRIORITY_LABELS[t.priority] || t.priority || "متوسط";
 

@@ -81,6 +81,26 @@ test("buildTasksWorkbook maps projects, subtasks, priorities and statuses into R
   assert.equal(json[0]["زمان ثبت‌شده (ساعت)"], 4.5);
 });
 
+test("buildTasksWorkbook exports all linked project names from project_ids", () => {
+  const projects = [
+    { id: "p1", name: "پروژه آلفا" },
+    { id: "p2", name: "پروژه بتا" },
+  ];
+  const tasks = [
+    {
+      id: "t-multi",
+      title: "تسک مشترک",
+      project_id: "p1",
+      project_ids: ["p1", "p2"],
+      status: "todo",
+      priority: "medium",
+    },
+  ];
+  const wb = buildTasksWorkbook(tasks, projects);
+  const json = XLSX.utils.sheet_to_json(wb.Sheets["تسک‌ها"]);
+  assert.equal(json[0]["پروژه"], "پروژه آلفا، پروژه بتا");
+});
+
 test("buildExpensesWorkbook maps categories, statuses and amounts correctly", () => {
   const expenses = [
     {
