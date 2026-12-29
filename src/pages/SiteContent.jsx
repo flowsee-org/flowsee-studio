@@ -5,7 +5,8 @@ import { ExternalLink, FileImage, Loader2, Plus, RefreshCw, Save, Trash2, Upload
 import { useAuth } from "@/lib/AuthContext";
 import { canAccessModule } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/use-toast";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { toast as showToast, useToast } from "@/components/ui/use-toast";
 import { siteContentMediaUrl } from "@/lib/site-content-media";
 import { MAIN_API_URL } from "@/lib/mainApi";
 
@@ -411,7 +412,7 @@ function GalleryEditor({ images, token, onChange }) {
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium">تصاویر گالری</span>
         <label className="cursor-pointer text-xs text-primary">
-          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => upload(e).catch((error) => window.alert(error.message))} />
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => upload(e).catch((error) => showToast({ title: "آپلود تصویر ناموفق بود", description: error.message, variant: "destructive" }))} />
           افزودن تصویر
         </label>
       </div>
@@ -454,7 +455,7 @@ function ModalActions({ saving, onClose }) {
   return (
     <footer className="sticky bottom-0 -mx-5 mt-4 flex flex-wrap justify-start gap-3 border-t border-border bg-card px-5 py-4 sm:-mx-6 sm:px-6">
       <Button type="submit" disabled={saving}>
-        {saving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Save className="ml-2 h-4 w-4" />}
+        {saving ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Save className="me-2 h-4 w-4" />}
         ذخیره
       </Button>
       <Button type="button" variant="outline" onClick={onClose}>انصراف</Button>
@@ -470,6 +471,7 @@ export default function SiteContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editor, setEditor] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [refresh, setRefresh] = useState(0);
 
   const load = useCallback(async () => {
@@ -497,7 +499,6 @@ export default function SiteContent() {
   };
 
   const deleteProject = async (project) => {
-    if (!window.confirm(`پروژهٔ «${project.name}» و کیس‌استادی وابسته حذف شود؟`)) return;
     try {
       await apiRequest(`/projects/${project.id}`, { method: "DELETE" });
       setRefresh((value) => value + 1);
@@ -630,7 +631,7 @@ export default function SiteContent() {
                         <FileImage className="ml-1 h-3.5 w-3.5" />
                         {project.case_study ? "ویرایش" : "ساخت"}
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => deleteProject(project)} className="text-destructive hover:bg-destructive/10">
+                      <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(project)} className="text-destructive hover:bg-destructive/10">
                         <Trash2 className="h-4 w-4" />
                         <span className="sr-only">حذف</span>
                       </Button>
@@ -662,6 +663,22 @@ export default function SiteContent() {
           token={localStorage.getItem("studio_access_token")}
           onClose={() => setEditor(null)}
           onSaved={saved}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          title="حذف نمونه‌کار"
+          description={`پروژهٔ «${deleteTarget.name}» و کیس‌استادی وابسته حذف خواهد شد. این کار قابل بازگشت نیست.`}
+          confirmText="بله، حذف شود"
+          cancelText="انصراف"
+          variant="destructive"
+          onConfirm={() => {
+            const target = deleteTarget;
+            setDeleteTarget(null);
+            deleteProject(target);
+          }}
+          onCancel={() => setDeleteTarget(null)}
         />
       )}
     </main>

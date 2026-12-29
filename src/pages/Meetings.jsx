@@ -436,11 +436,11 @@ export default function Meetings() {
                         rows={3}
                         className="w-full border border-input rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
                       />
-                      <div className="flex gap-2">
-                        <button onClick={() => submitSummary(m)} disabled={!summaryText.trim()} className="flex-1 bg-primary text-primary-foreground py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => submitSummary(m)} disabled={!summaryText.trim()} className="flex-1 bg-primary text-primary-foreground px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap disabled:bg-muted disabled:text-muted-foreground">
                           ثبت خلاصه
                         </button>
-                        <button onClick={() => { setSummaryFor(null); setSummaryText(""); }} className="px-3 py-2 text-sm text-muted-foreground border border-border rounded-lg">
+                        <button onClick={() => { setSummaryFor(null); setSummaryText(""); }} className="px-3 py-2 text-sm text-muted-foreground border border-border rounded-lg whitespace-nowrap">
                           انصراف
                         </button>
                       </div>
@@ -455,11 +455,11 @@ export default function Meetings() {
                         <label className="text-sm font-medium block mb-1.5">ساعت پیشنهادی</label>
                         <input type="time" value={proposedTime} onChange={(e) => setProposedTime(e.target.value)} dir="ltr" className="w-full border border-input rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
                       </div>
-                      <div className="flex gap-2">
-                        <button onClick={() => proposeTime(m.id)} disabled={!proposedDate} className="flex-1 bg-primary text-primary-foreground py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => proposeTime(m.id)} disabled={!proposedDate} className="flex-1 bg-primary text-primary-foreground px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap disabled:bg-muted disabled:text-muted-foreground">
                           ارسال پیشنهاد
                         </button>
-                        <button onClick={() => setProposingFor(null)} className="px-3 py-2 text-sm text-muted-foreground border border-border rounded-lg">
+                        <button onClick={() => setProposingFor(null)} className="px-3 py-2 text-sm text-muted-foreground border border-border rounded-lg whitespace-nowrap">
                           انصراف
                         </button>
                       </div>
@@ -476,7 +476,7 @@ export default function Meetings() {
                       </div>
                       <div className="min-w-0">
                         {m.feedback.comment && (
-                          <p className="text-sm text-foreground bg-accent/40 rounded-lg p-2.5 whitespace-pre-wrap">{m.feedback.comment}</p>
+                          <p className="text-sm text-foreground bg-accent/40 rounded-lg p-2.5 whitespace-pre-wrap break-words">{m.feedback.comment}</p>
                         )}
                         {m.feedback.by && (
                           <p className="text-[11px] text-muted-foreground mt-1">بازخورد {m.feedback.by}</p>
@@ -494,7 +494,7 @@ export default function Meetings() {
                             <Star className={`w-6 h-6 transition-colors ${n <= feedbackRating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40 hover:text-amber-300"}`} />
                           </button>
                         ))}
-                        <span className="text-xs text-muted-foreground mr-2">
+                        <span className="text-xs text-muted-foreground ms-2">
                           {feedbackRating ? `${feedbackRating} از ۵` : "امتیاز دهید"}
                         </span>
                       </div>
@@ -505,11 +505,11 @@ export default function Meetings() {
                         rows={2}
                         className="w-full border border-input rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
                       />
-                      <div className="flex gap-2">
-                        <button onClick={() => submitFeedback(m)} disabled={!feedbackRating} className="flex-1 bg-primary text-primary-foreground py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => submitFeedback(m)} disabled={!feedbackRating} className="flex-1 bg-primary text-primary-foreground px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap disabled:bg-muted disabled:text-muted-foreground">
                           ثبت بازخورد
                         </button>
-                        <button onClick={() => { setFeedbackFor(null); setFeedbackRating(0); setFeedbackComment(""); }} className="px-3 py-2 text-sm text-muted-foreground border border-border rounded-lg">
+                        <button onClick={() => { setFeedbackFor(null); setFeedbackRating(0); setFeedbackComment(""); }} className="px-3 py-2 text-sm text-muted-foreground border border-border rounded-lg whitespace-nowrap">
                           انصراف
                         </button>
                       </div>
@@ -519,48 +519,48 @@ export default function Meetings() {
                   {/* Action buttons */}
                   <div className="flex items-center gap-2 pt-3 border-t border-border flex-wrap">
                     {canConfirm && (
-                      <button onClick={() => confirmMeeting(m.id)} className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-medium hover:bg-blue-100">
+                      <button onClick={() => confirmMeeting(m.id)} className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-blue-100">
                         تایید جلسه
                       </button>
                     )}
                     {canPropose && (
-                      <button onClick={() => setProposingFor(m.id)} className="text-xs bg-purple-50 text-purple-600 px-3 py-1.5 rounded-lg font-medium hover:bg-purple-100">
+                      <button onClick={() => setProposingFor(m.id)} className="text-xs bg-purple-50 text-purple-600 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-purple-100">
                         پیشنهاد زمان دیگر
                       </button>
                     )}
                     {canAccept && (
-                      <button onClick={() => acceptProposed(m)} className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-medium hover:bg-blue-100">
+                      <button onClick={() => acceptProposed(m)} className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-blue-100">
                         تایید زمان پیشنهادی
                       </button>
                     )}
                     {m.status === "confirmed" && (
-                      <a href={`https://meet.jit.si/modiryar-${m.id}`} target="_blank" rel="noopener noreferrer" className="text-xs bg-primary text-primary-foreground px-3 py-1.5 rounded-lg font-medium hover:opacity-90 flex items-center gap-1.5">
-                        <Video className="w-3.5 h-3.5" /> ورود به جلسه
+                      <a href={`https://meet.jit.si/modiryar-${m.id}`} target="_blank" rel="noopener noreferrer" className="text-xs bg-primary text-primary-foreground px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-primary/90 flex items-center gap-1.5">
+                        <Video className="w-3.5 h-3.5 shrink-0" /> ورود به جلسه
                       </a>
                     )}
                     {canMarkDone && (
-                      <button onClick={() => markDone(m.id)} className="text-xs bg-green-50 text-green-600 px-3 py-1.5 rounded-lg font-medium hover:bg-green-100 flex items-center gap-1">
-                        <CheckCircle className="w-3.5 h-3.5" /> پایان جلسه
+                      <button onClick={() => markDone(m.id)} className="text-xs bg-green-50 text-green-600 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-green-100 flex items-center gap-1">
+                        <CheckCircle className="w-3.5 h-3.5 shrink-0" /> پایان جلسه
                       </button>
                     )}
                     {canSummarize && !mySummaryDone && summaryFor !== m.id && (
-                      <button onClick={() => setSummaryFor(m.id)} className="text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-lg font-medium hover:bg-primary/20 flex items-center gap-1">
-                        <FileText className="w-3.5 h-3.5" /> ثبت خلاصه
+                      <button onClick={() => setSummaryFor(m.id)} className="text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-primary/20 flex items-center gap-1">
+                        <FileText className="w-3.5 h-3.5 shrink-0" /> ثبت خلاصه
                       </button>
                     )}
                     {m.status === "done" && (
                       m.feedback ? (
-                        <span className="text-xs bg-amber-50 text-amber-700 px-3 py-1.5 rounded-lg flex items-center gap-1">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {m.feedback.rating}/۵
+                        <span className="text-xs bg-amber-50 text-amber-700 px-3 py-1.5 rounded-lg whitespace-nowrap flex items-center gap-1">
+                          <Star className="w-3.5 h-3.5 shrink-0 fill-amber-400 text-amber-400" /> {m.feedback.rating}/۵
                         </span>
                       ) : (
-                        <button onClick={() => { setFeedbackFor(m.id); setFeedbackRating(0); setFeedbackComment(""); }} className="text-xs bg-amber-50 text-amber-700 px-3 py-1.5 rounded-lg font-medium hover:bg-amber-100 flex items-center gap-1">
-                          <Star className="w-3.5 h-3.5" /> ثبت بازخورد
+                        <button onClick={() => { setFeedbackFor(m.id); setFeedbackRating(0); setFeedbackComment(""); }} className="text-xs bg-amber-50 text-amber-700 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-amber-100 flex items-center gap-1">
+                          <Star className="w-3.5 h-3.5 shrink-0" /> ثبت بازخورد
                         </button>
                       )
                     )}
-                    <button onClick={() => handleDelete(m.id)} className="text-xs text-muted-foreground hover:text-red-500 px-3 py-1.5 rounded-lg flex items-center gap-1 mr-auto">
-                      <X className="w-3.5 h-3.5" /> حذف
+                    <button onClick={() => handleDelete(m.id)} className="text-xs text-muted-foreground hover:text-destructive px-3 py-1.5 rounded-lg whitespace-nowrap flex items-center gap-1 ms-auto">
+                      <X className="w-3.5 h-3.5 shrink-0" /> حذف
                     </button>
                   </div>
                 </div>

@@ -296,14 +296,14 @@ export default function Reports() {
           <h1 className="text-2xl font-bold">گزارش‌ها</h1>
           <p className="text-muted-foreground mt-1">تحلیل مالی، پروژه‌ها و عملکرد تیم</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={exportToPDF} className="bg-primary text-primary-foreground px-4 py-2 rounded-lg font-medium hover:opacity-90 flex items-center gap-2">
-            <FileText className="w-4 h-4" /> خروجی PDF
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={exportToPDF} className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap hover:bg-primary/90 flex items-center gap-2">
+            <FileText className="w-4 h-4 shrink-0" /> خروجی PDF
           </button>
-          <div className="flex gap-1">
-            <button disabled={Boolean(exportingCsv)} onClick={() => exportToCSV("Expense")} className="border border-input rounded-lg px-3 py-2 text-sm hover:bg-primary/5 disabled:opacity-50">{exportingCsv === "Expense" ? "در حال دریافت…" : "هزینه‌ها (CSV)"}</button>
-            <button disabled={Boolean(exportingCsv)} onClick={() => exportToCSV("Income")} className="border border-input rounded-lg px-3 py-2 text-sm hover:bg-primary/5 disabled:opacity-50">{exportingCsv === "Income" ? "در حال دریافت…" : "درآمدها (CSV)"}</button>
-            <button disabled={Boolean(exportingCsv)} onClick={() => exportToCSV("Project")} className="border border-input rounded-lg px-3 py-2 text-sm hover:bg-primary/5 disabled:opacity-50">{exportingCsv === "Project" ? "در حال دریافت…" : "پروژه‌ها (CSV)"}</button>
+          <div className="flex flex-wrap gap-1">
+            <button disabled={Boolean(exportingCsv)} onClick={() => exportToCSV("Expense")} className="border border-input rounded-lg px-3 py-2 text-sm whitespace-nowrap hover:bg-primary/5 disabled:bg-muted disabled:text-muted-foreground">{exportingCsv === "Expense" ? "در حال دریافت…" : "هزینه‌ها (CSV)"}</button>
+            <button disabled={Boolean(exportingCsv)} onClick={() => exportToCSV("Income")} className="border border-input rounded-lg px-3 py-2 text-sm whitespace-nowrap hover:bg-primary/5 disabled:bg-muted disabled:text-muted-foreground">{exportingCsv === "Income" ? "در حال دریافت…" : "درآمدها (CSV)"}</button>
+            <button disabled={Boolean(exportingCsv)} onClick={() => exportToCSV("Project")} className="border border-input rounded-lg px-3 py-2 text-sm whitespace-nowrap hover:bg-primary/5 disabled:bg-muted disabled:text-muted-foreground">{exportingCsv === "Project" ? "در حال دریافت…" : "پروژه‌ها (CSV)"}</button>
           </div>
         </div>
       </div>
@@ -312,12 +312,12 @@ export default function Reports() {
       <div className="bg-card border border-border rounded-xl p-3 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <span className="flex items-center gap-1.5 text-sm text-muted-foreground font-medium">
-            <Calendar className="w-4 h-4" /> بازه زمانی:
+            <Calendar className="w-4 h-4 shrink-0" /> بازه زمانی:
           </span>
           <PersianDatePicker label="از تاریخ" value={dateRange.from} onChange={(v) => setDateRange({...dateRange, from: v})} placeholder="از تاریخ" />
           <PersianDatePicker label="تا تاریخ" value={dateRange.to} onChange={(v) => setDateRange({...dateRange, to: v})} placeholder="تا تاریخ" />
-          <button onClick={() => setDateRange({ from: "", to: "" })} className="text-xs text-primary hover:underline flex items-center gap-1">
-            <Trash2 className="w-3.5 h-3.5" /> پاک کردن
+          <button onClick={() => setDateRange({ from: "", to: "" })} className="text-xs text-primary hover:underline flex items-center gap-1 whitespace-nowrap">
+            <Trash2 className="w-3.5 h-3.5 shrink-0" /> پاک کردن
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border">
@@ -327,14 +327,14 @@ export default function Reports() {
           </label>
           {compareMode && (
             <select value={comparePeriod} onChange={(e) => setComparePeriod(e.target.value)} className="border border-input rounded-xl px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30">
-              <option value="previous">دوره hemen قبلی</option>
+              <option value="previous">دوره قبلی</option>
               <option value="same_last_year">همان دوره سال گذشته</option>
             </select>
           )}
-          <div className="flex gap-1 ml-auto">
-            <button onClick={() => setActiveTab("financial")} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${activeTab === "financial" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>مالی</button>
-            <button onClick={() => setActiveTab("project")} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${activeTab === "project" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>پروژه‌ها</button>
-            <button onClick={() => setActiveTab("team")} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${activeTab === "team" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>تیم</button>
+          <div className="flex flex-wrap gap-1 ms-auto">
+            <button onClick={() => setActiveTab("financial")} className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${activeTab === "financial" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>مالی</button>
+            <button onClick={() => setActiveTab("project")} className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${activeTab === "project" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>پروژه‌ها</button>
+            <button onClick={() => setActiveTab("team")} className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${activeTab === "team" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>تیم</button>
           </div>
         </div>
       </div>
