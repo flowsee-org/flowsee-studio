@@ -381,21 +381,156 @@ test('Vault legacy plaintext backward-compatible read and re-encryption on updat
   });
   assert.equal(restoreRes.status, 200);
 
+  // Restoring a legacy backup encrypts plaintext vault values immediately on disk.
+  const diskAfterRestore = JSON.parse(readFileSync(join(process.env.STUDIO_DATA_DIR, 'db.json'), 'utf8'));
+  const docAfterRestore = diskAfterRestore.entities.Document.find((d) => d.id === 'doc_legacy_plain');
+  assert.equal(docAfterRestore.value.startsWith('enc:v1:'), true, 'legacy plaintext encrypted on restore');
+  assert.equal(docAfterRestore.value.includes('old-plain-value'), false);
+
   // Single-record read decrypts/returns legacy plaintext seamlessly.
   const readPlain = await call(`${base}/entities/Document/doc_legacy_plain`, 'GET', undefined, owner);
   assert.equal(readPlain.status, 200);
   assert.equal(readPlain.data.value, 'old-plain-value');
   assert.equal(readPlain.data.has_value, true);
 
-  // Updating metadata without sending value re-encrypts the stored secret at rest.
+  // Updating metadata without sending value preserves encrypted value at rest.
   const updateRes = await call(`${base}/entities/Document/doc_legacy_plain`, 'PUT', { notes: 'touched' }, owner);
   assert.equal(updateRes.status, 200);
   const disk = JSON.parse(readFileSync(join(process.env.STUDIO_DATA_DIR, 'db.json'), 'utf8'));
   const docOnDisk = disk.entities.Document.find((d) => d.id === 'doc_legacy_plain');
-  assert.equal(docOnDisk.value.startsWith('enc:v1:'), true, 'legacy plaintext re-encrypted on update');
+  assert.equal(docOnDisk.value.startsWith('enc:v1:'), true, 'legacy plaintext stays encrypted on update');
   assert.equal(docOnDisk.value.includes('old-plain-value'), false);
 
   // Reading again still returns the original secret accurately.
   const readAfter = await call(`${base}/entities/Document/doc_legacy_plain`, 'GET', undefined, owner);
   assert.equal(readAfter.data.value, 'old-plain-value');
+});
+
+test('Phase 1 remediation regressions: Notification spoofing, Comment authz/validation, Vault edge cases, invite-user preservation, ZWNJ matching', async () => {
+  const ownerLogin = await login('owner@example.test', 'test-password-12345');
+  const owner = ownerLogin.access_token;
+
+  const invite = async (email, role, fullName) => {
+    const res = await call(`${base}/runtime/users/invite-user`, 'POST', {
+      user_email: email, role, initial_password: 'member-password-123', full_name: fullName,
+    }, owner);
+    assert.equal(res.status, 200, `invite ${email}`);
+    return res.data.user;
+  };
+  const staff1User = await invite('reg-staff1@example.test', 'user', 'Staff One');
+  const staff2User = await invite('reg-staff2@example.test', 'user', 'Staff Two');
+  const zwnjUser = await invite('reg-zwnj@example.test', 'user', 'امین\u200cغلامی');
+  const limitedAdminUser = await invite('reg-admin@example.test', 'admin', 'Limited Admin');
+  await call(`${base}/entities/User/${limitedAdminUser.id}`, 'PUT', { module_access: ['dashboard', 'tasks'] }, owner);
+
+  const staff1 = (await login('reg-staff1@example.test', 'member-password-123')).access_token;
+  const staff2 = (await login('reg-staff2@example.test', 'member-password-123')).access_token;
+  const zwnjToken = (await login('reg-zwnj@example.test', 'member-password-123')).access_token;
+  const limitedAdmin = (await login('reg-admin@example.test', 'member-password-123')).access_token;
+
+  // 1. Cross-user Notification spoofing rejected for non-superadmins (staff and admin).
+  const spoofByStaff = await call(`${base}/entities/Notification`, 'POST', {
+    user_id: ownerLogin.user.id,
+    title: 'Spoofed',
+    message: 'Phish',
+    link: 'https://evil.example',
+  }, staff1);
+  assert.equal(spoofByStaff.status, 403, 'staff cannot POST Notification');
+  const spoofByAdmin = await call(`${base}/entities/Notification`, 'POST', {
+    user_id: ownerLogin.user.id,
+    title: 'Spoofed by admin',
+  }, limitedAdmin);
+  assert.equal(spoofByAdmin.status, 403, 'admin cannot POST Notification');
+  const ownerNotifs = await call(`${base}/entities/Notification`, 'GET', undefined, owner);
+  assert.equal(ownerNotifs.data.some((n) => n.title === 'Spoofed' || n.title === 'Spoofed by admin'), false);
+
+  // 2. Comment validation, server-side authorship, ownership guard & immutable fields.
+  assert.equal((await call(`${base}/entities/Comment`, 'POST', {}, staff1)).status, 400, 'empty Comment rejected');
+  assert.equal((await call(`${base}/entities/Comment`, 'POST', { entity_type: 'task', entity_id: 'task_1', text: '   ' }, staff1)).status, 400, 'whitespace Comment rejected');
+  assert.equal((await call(`${base}/entities/Comment`, 'POST', { entity_type: 'task', entity_id: '', text: 'hi' }, staff1)).status, 400, 'empty entity_id rejected');
+
+  const taskRes = await call(`${base}/entities/Task`, 'POST', { title: 'Comment Reg Task', assignees: ['امین غلامی'] }, owner);
+  assert.equal(taskRes.status, 200);
+  const createdComment = await call(`${base}/entities/Comment`, 'POST', {
+    entity_type: 'task',
+    entity_id: taskRes.data.id,
+    text: '  Legit comment  ',
+    author_name: 'Owner Fake',
+    author_email: 'owner@example.test',
+  }, staff1);
+  assert.equal(createdComment.status, 200);
+  assert.equal(createdComment.data.text, 'Legit comment');
+  assert.equal(createdComment.data.author_name, staff1User.full_name, 'server overwrites spoofed author_name');
+  assert.equal(createdComment.data.author_email, staff1User.email, 'server overwrites spoofed author_email');
+
+  // Another user cannot edit staff1's comment.
+  assert.equal((await call(`${base}/entities/Comment/${createdComment.data.id}`, 'PUT', { text: 'Hijacked' }, staff2)).status, 403);
+
+  // Owner cannot overwrite immutable author/entity fields or set empty text.
+  assert.equal((await call(`${base}/entities/Comment/${createdComment.data.id}`, 'PUT', { text: '   ' }, staff1)).status, 400);
+  const ownerEdit = await call(`${base}/entities/Comment/${createdComment.data.id}`, 'PUT', {
+    text: 'Edited comment',
+    author_name: 'Spoofed Again',
+    author_email: 'spoof@example.test',
+    entity_type: 'project',
+    entity_id: 'other_id',
+    created_by_id: ownerLogin.user.id,
+  }, staff1);
+  assert.equal(ownerEdit.status, 200);
+  assert.equal(ownerEdit.data.text, 'Edited comment');
+  assert.equal(ownerEdit.data.author_name, staff1User.full_name);
+  assert.equal(ownerEdit.data.author_email, staff1User.email);
+  assert.equal(ownerEdit.data.entity_type, 'task');
+  assert.equal(ownerEdit.data.entity_id, taskRes.data.id);
+  assert.equal(ownerEdit.data.created_by_id, staff1User.id);
+
+  // 3. Persian ZWNJ vs space assignee normalization delivers notification.
+  const zwnjNotifs = await call(`${base}/entities/Notification`, 'GET', undefined, zwnjToken);
+  assert.equal(zwnjNotifs.status, 200);
+  assert.equal(zwnjNotifs.data.some((n) => n.entity_id === taskRes.data.id && n.user_id === zwnjUser.id), true, 'space matches ZWNJ in full_name');
+
+  // 4. Vault enc:v1: literal prefix encrypted on POST, ?fields= preserves has_value, ?sort=value ignored.
+  const literalEncPost = await call(`${base}/entities/Password`, 'POST', {
+    title: 'Prefix Secret',
+    value: 'enc:v1:not-valid',
+    type: 'password',
+  }, owner);
+  assert.equal(literalEncPost.status, 200);
+  assert.equal(Object.hasOwn(literalEncPost.data, 'value'), false);
+  assert.equal(literalEncPost.data.has_value, true);
+
+  const dbDisk = JSON.parse(readFileSync(join(process.env.STUDIO_DATA_DIR, 'db.json'), 'utf8'));
+  const storedPrefix = dbDisk.entities.Password.find((p) => p.id === literalEncPost.data.id);
+  assert.notEqual(storedPrefix.value, 'enc:v1:not-valid', 'literal enc:v1: value must be encrypted, not stored raw');
+  assert.equal(storedPrefix.value.startsWith('enc:v1:'), true);
+
+  const readPrefix = await call(`${base}/entities/Password/${literalEncPost.data.id}`, 'GET', undefined, owner);
+  assert.equal(readPrefix.status, 200);
+  assert.equal(readPrefix.data.value, 'enc:v1:not-valid');
+
+  const fieldsRes = await call(`${base}/entities/Password?fields=id,title,value,has_value`, 'GET', undefined, owner);
+  assert.equal(fieldsRes.status, 200);
+  const projected = fieldsRes.data.find((p) => p.id === literalEncPost.data.id);
+  assert.ok(projected);
+  assert.equal(Object.hasOwn(projected, 'value'), false, '?fields= omits raw value');
+  assert.equal(projected.has_value, true, '?fields= preserves has_value');
+
+  // ?sort=value and ?sort=-value must not error and must ignore value ordering (no order oracle).
+  const sortAsc = await call(`${base}/entities/Password?sort=value`, 'GET', undefined, owner);
+  const sortDesc = await call(`${base}/entities/Password?sort=-value`, 'GET', undefined, owner);
+  assert.equal(sortAsc.status, 200);
+  assert.equal(sortDesc.status, 200);
+  assert.deepEqual(sortAsc.data.map((r) => r.id), sortDesc.data.map((r) => r.id), 'sort=value and sort=-value ignore value field');
+
+  // 5. Limited admin reactivating deactivated user preserves ungrantable modules (passwords).
+  await call(`${base}/entities/User/${staff2User.id}`, 'PUT', { module_access: ['dashboard', 'tasks', 'passwords'] }, owner);
+  assert.equal((await call(`${base}/entities/User/${staff2User.id}/deactivate`, 'POST', {}, owner)).status, 200);
+  const reactivateRes = await call(`${base}/runtime/users/invite-user`, 'POST', {
+    user_email: staff2User.email,
+    role: 'user',
+    full_name: staff2User.full_name,
+  }, limitedAdmin);
+  assert.equal(reactivateRes.status, 200);
+  assert.equal(reactivateRes.data.reactivated, true);
+  assert.deepEqual([...reactivateRes.data.user.module_access].sort(), ['dashboard', 'passwords', 'tasks'], 'limited admin reactivation preserves passwords');
 });

@@ -256,7 +256,7 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                       module_sub_access: {},
                     });
                   }}
-                  className="w-full border border-input rounded-xl px-4 py-2.5 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
+                  className="w-full border border-input rounded-xl px-4 py-2.5 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
                 >
                   <option value="user">پرسنل (User)</option>
                   {isSuperadmin && <option value="admin">مدیر (Admin)</option>}

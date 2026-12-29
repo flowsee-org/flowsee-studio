@@ -342,7 +342,7 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                             type="button"
                             onClick={(e) => { e.stopPropagation(); toggleValue(item); }}
                             disabled={isRevealing}
-                            className="p-1 text-muted-foreground hover:text-primary disabled:opacity-40"
+                            className="p-1 text-muted-foreground hover:text-primary disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
                             title={revealed ? "پنهان کردن" : "نمایش"}
                             aria-label={revealed ? "پنهان کردن" : "نمایش"}
                           >

@@ -140,6 +140,36 @@ function sanitizeModuleSubAccess(value, actor = null) {
   }
   return out;
 }
+function mergeModuleAccessPreservingUngrantable(existingAccess, nextAccess, actor, roleChanging = false) {
+  const clean = sanitizeModuleAccess(nextAccess, actor);
+  if (clean === null) return null;
+  if (!roleChanging && actor && actor.role !== "superadmin" && Array.isArray(existingAccess)) {
+    const preserved = existingAccess
+      .map((id) => String(id))
+      .filter((id) => {
+        const def = MODULE_DEFINITIONS[id];
+        return def && (def.superadminOnly || def.roleOnly || !canAccessModule(actor, id));
+      });
+    return [...new Set([...preserved, ...clean])];
+  }
+  return clean;
+}
+function mergeModuleSubAccessPreservingUngrantable(existingSub, nextSub, actor, roleChanging = false) {
+  const cleanSub = sanitizeModuleSubAccess(nextSub, actor);
+  if (cleanSub === null) return null;
+  if (!roleChanging && actor && actor.role !== "superadmin" && existingSub && typeof existingSub === "object") {
+    const preservedSub = {};
+    for (const [moduleId, sections] of Object.entries(existingSub)) {
+      const def = MODULE_DEFINITIONS[moduleId];
+      if (!def || !Array.isArray(sections) || sections.length === 0) continue;
+      if (def.superadminOnly || def.roleOnly || !canAccessModule(actor, moduleId)) {
+        preservedSub[moduleId] = sections;
+      }
+    }
+    return { ...preservedSub, ...cleanSub };
+  }
+  return cleanSub;
+}
 function canAccessModule(u, moduleId) {
   if (!u || u.deleted_at || u.is_active === false || !moduleId) return false;
   const def = MODULE_DEFINITIONS[moduleId];
@@ -235,7 +265,6 @@ function encryptVaultValue(plaintext) {
   if (plaintext === undefined || plaintext === null) return plaintext;
   const str = String(plaintext);
   if (str.length === 0) return "";
-  if (isEncryptedVaultValue(str)) return str;
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", getVaultKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(str, "utf8"), cipher.final()]);
@@ -284,7 +313,8 @@ function revealVaultRecord(rec) {
 function normalizeIdentityKey(value) {
   return String(value || "")
     .normalize("NFKC")
-    .replace(/[\u200c\u200d\u200e\u200f\ufeff]/g, "")
+    .replace(/\u200c/g, " ")
+    .replace(/[\u200d\u200e\u200f\ufeff]/g, "")
     .replace(/[يى]/g, "ی")
     .replace(/ك/g, "ک")
     .replace(/\s+/g, " ")
@@ -752,10 +782,10 @@ export async function handleRequest(req, res) {
         const roleChanged = existingUser.role !== role;
         existingUser.role = role;
         existingUser.module_access = !roleChanged && Array.isArray(existingUser.module_access)
-          ? sanitizeModuleAccess(existingUser.module_access, u) ?? defaultModuleAccessForRole(role)
+          ? mergeModuleAccessPreservingUngrantable(existingUser.module_access, existingUser.module_access, u, false) ?? defaultModuleAccessForRole(role)
           : defaultModuleAccessForRole(role);
         existingUser.module_sub_access = !roleChanged
-          ? sanitizeModuleSubAccess(existingUser.module_sub_access, u) || {}
+          ? mergeModuleSubAccessPreservingUngrantable(existingUser.module_sub_access, existingUser.module_sub_access, u, false) || {}
           : {};
         if (initialPassword.length >= 6) existingUser.password_hash = hashPassword(initialPassword);
         existingUser.updated_date = now;
@@ -939,18 +969,20 @@ export async function handleRequest(req, res) {
         if (sort) {
           const desc = sort.startsWith("-");
           const field = desc ? sort.slice(1) : sort;
-          out.sort((a, b) => {
-            const va = a[field];
-            const vb = b[field];
-            if (va == null && vb == null) return 0;
-            if (va == null) return 1;
-            if (vb == null) return -1;
-            const cmp =
-              typeof va === "number" && typeof vb === "number"
-                ? va - vb
-                : String(va).localeCompare(String(vb));
-            return desc ? -cmp : cmp;
-          });
+          if (!(vaultEntity && field === "value")) {
+            out.sort((a, b) => {
+              const va = a[field];
+              const vb = b[field];
+              if (va == null && vb == null) return 0;
+              if (va == null) return 1;
+              if (vb == null) return -1;
+              const cmp =
+                typeof va === "number" && typeof vb === "number"
+                  ? va - vb
+                  : String(va).localeCompare(String(vb));
+              return desc ? -cmp : cmp;
+            });
+          }
         }
         const q = url.searchParams.get("q");
         if (q) {
@@ -971,7 +1003,10 @@ export async function handleRequest(req, res) {
         const fields = url.searchParams.get("fields");
         if (fields) {
           const keys = fields.split(",").map((k) => k.trim()).filter((k) => k && !(vaultEntity && k === "value"));
-          out = out.map((r) => Object.fromEntries(keys.map((k) => [k, r[k]])));
+          out = out.map((r) => {
+            const source = vaultEntity ? sanitize(r) : r;
+            return Object.fromEntries(keys.map((k) => [k, source[k]]));
+          });
         }
         if (vaultEntity && out.length > 0) {
           logVaultAccess(u, "list", entityName, null, { details: `${out.length} item(s)` });
@@ -982,12 +1017,26 @@ export async function handleRequest(req, res) {
 
       if (method === "POST") {
         if (isUserEntity) return error(res, 403, "Use the invite endpoint to create users");
+        if (entityName === "Notification" && u.role !== "superadmin") return error(res, 403, "Forbidden");
         const raw = (await readBody(req)).toString("utf8");
         const body = JSON.parse(raw || "{}");
         if (typeof body !== "object" || body === null || Array.isArray(body))
           return error(res, 400, "Invalid entity payload");
         const now = new Date().toISOString();
         const { id: _id, created_date: _cd, updated_date: _ud, created_by_id: _cbi, ...rest } = body;
+        if (entityName === "Comment") {
+          if (typeof rest.entity_type !== "string" || !rest.entity_type.trim())
+            return error(res, 400, "entity_type is required");
+          if (typeof rest.entity_id !== "string" || !rest.entity_id.trim())
+            return error(res, 400, "entity_id is required");
+          if (typeof rest.text !== "string" || !rest.text.trim())
+            return error(res, 400, "text is required");
+          rest.entity_type = rest.entity_type.trim();
+          rest.entity_id = rest.entity_id.trim();
+          rest.text = rest.text.trim();
+          rest.author_name = u.full_name || u.email;
+          rest.author_email = u.email;
+        }
         const rec = {
           ...rest,
           id: randomId(
@@ -1047,9 +1096,19 @@ export async function handleRequest(req, res) {
         const rec = store.find((r) => r.id === recordId && !r.deleted_at);
         if (!rec) return error(res, 404, `${entityName} not found`);
         if (entityName === 'Notification' && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
+        if (entityName === 'Comment' && !manager && rec.created_by_id !== u.id) return error(res, 403, 'Forbidden');
         if (!manager && !isUserEntity && entityName === 'LeaveRequest' && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
         // Never let a document overwrite its own identity or audit fields.
         const { id: _id, created_date: _cd, created_by_id: _cbi, ...rest } = body;
+        if (entityName === 'Comment') {
+          for (const immutable of ['author_name', 'author_email', 'entity_type', 'entity_id', 'created_by', 'created_by_email']) {
+            delete rest[immutable];
+          }
+          if (rest.text !== undefined) {
+            if (typeof rest.text !== 'string' || !rest.text.trim()) return error(res, 400, 'text is required');
+            rest.text = rest.text.trim();
+          }
+        }
         if (isUserEntity) {
           const isSelf = rec.id === u.id;
           const adminFields = ['role', 'is_active', 'module_access', 'module_sub_access', 'force_logout'];
@@ -1083,38 +1142,14 @@ export async function handleRequest(req, res) {
           }
           const roleChanging = Boolean(rest.role && rest.role !== rec.role);
           if (rest.module_access !== undefined) {
-            const clean = sanitizeModuleAccess(rest.module_access, u);
-            if (clean === null) return error(res, 400, 'module_access must be an array');
-            // Preserve existing modules the non-superadmin actor cannot grant or manage,
-            // so editing a user never silently strips hidden/ungrantable permissions.
-            if (!roleChanging && u.role !== 'superadmin' && Array.isArray(rec.module_access)) {
-              const preserved = rec.module_access
-                .map((id) => String(id))
-                .filter((id) => {
-                  const def = MODULE_DEFINITIONS[id];
-                  return def && (def.superadminOnly || def.roleOnly || !canAccessModule(u, id));
-                });
-              rest.module_access = [...new Set([...preserved, ...clean])];
-            } else {
-              rest.module_access = clean;
-            }
+            const merged = mergeModuleAccessPreservingUngrantable(rec.module_access, rest.module_access, u, roleChanging);
+            if (merged === null) return error(res, 400, 'module_access must be an array');
+            rest.module_access = merged;
           }
           if (rest.module_sub_access !== undefined) {
-            const cleanSub = sanitizeModuleSubAccess(rest.module_sub_access, u);
-            if (cleanSub === null) return error(res, 400, 'module_sub_access must be an object');
-            if (!roleChanging && u.role !== 'superadmin' && rec.module_sub_access && typeof rec.module_sub_access === 'object') {
-              const preservedSub = {};
-              for (const [moduleId, sections] of Object.entries(rec.module_sub_access)) {
-                const def = MODULE_DEFINITIONS[moduleId];
-                if (!def || !Array.isArray(sections) || sections.length === 0) continue;
-                if (def.superadminOnly || def.roleOnly || !canAccessModule(u, moduleId)) {
-                  preservedSub[moduleId] = sections;
-                }
-              }
-              rest.module_sub_access = { ...preservedSub, ...cleanSub };
-            } else {
-              rest.module_sub_access = cleanSub;
-            }
+            const mergedSub = mergeModuleSubAccessPreservingUngrantable(rec.module_sub_access, rest.module_sub_access, u, roleChanging);
+            if (mergedSub === null) return error(res, 400, 'module_sub_access must be an object');
+            rest.module_sub_access = mergedSub;
           }
           if (roleChanging) {
             if (rest.module_access === undefined) rest.module_access = defaultModuleAccessForRole(rest.role);
@@ -1313,6 +1348,15 @@ export async function handleRequest(req, res) {
         ? Object.fromEntries(Object.entries(body.entities).filter(([key, value]) => KNOWN_ENTITIES.includes(key) && key !== 'User' && Array.isArray(value)))
         : null;
       if (restoreEntities && Object.keys(restoreEntities).length > 0) {
+        for (const [entityName, records] of Object.entries(restoreEntities)) {
+          if (VAULT_ENTITIES.has(entityName)) {
+            for (const rec of records) {
+              if (rec && hasStoredVaultValue(rec) && !isEncryptedVaultValue(rec.value)) {
+                rec.value = encryptVaultValue(rec.value);
+              }
+            }
+          }
+        }
         Object.assign(db.entities, restoreEntities);
         saveDb();
         return sendJson(res, 200, { success: true, message: "Database restored" });
