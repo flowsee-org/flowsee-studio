@@ -34,6 +34,8 @@ import LeaveRequests from '@/pages/LeaveRequests';
 import AppSettings from '@/pages/AppSettings';
 import Passwords from '@/pages/Passwords';
 import Documents from '@/pages/Documents';
+import Library from '@/pages/Library';
+import TimeTracker from '@/pages/TimeTracker';
 import ErrorBoundary from '@/components/ErrorBoundary';
 
 const AuthenticatedApp = () => {
@@ -114,6 +116,12 @@ const AuthenticatedApp = () => {
             <Route path="/profile" element={<Profile />} />
             <Route element={<ModuleRoute module="leave-requests" />}>
               <Route path="/leave-requests" element={<LeaveRequests />} />
+            </Route>
+            <Route element={<ModuleRoute module="library" />}>
+              <Route path="/library" element={<Library />} />
+            </Route>
+            <Route element={<ModuleRoute module="time-tracker" />}>
+              <Route path="/time-tracker" element={<TimeTracker />} />
             </Route>
             <Route element={<ModuleRoute module="settings" />}>
               <Route path="/settings" element={<AppSettings />} />

@@ -55,6 +55,7 @@ const KNOWN_ENTITIES = [
   "AccountingPeriodLock",
   "BlogCategory",
   "BlogPost",
+  "BookLoan",
   "Comment",
   "Customer",
   "Document",
@@ -72,6 +73,7 @@ const KNOWN_ENTITIES = [
   "Tag",
   "Task",
   "TaskTemplate",
+  "TimeEntry",
   "User",
   "VaultAccessLog",
 ];
@@ -98,6 +100,8 @@ const MODULE_DEFINITIONS = {
   "blog-content": { adminOnly: true },
   passwords: {},
   documents: {},
+  library: {},
+  "time-tracker": {},
 };
 const MODULE_IDS = Object.keys(MODULE_DEFINITIONS);
 const INACTIVE_MODULES_BY_DEFAULT = ["passwords", "documents"];
@@ -206,6 +210,8 @@ const ENTITY_MODULES = {
   BlogCategory: "blog-content",
   Password: "passwords",
   Document: "documents",
+  BookLoan: "library",
+  TimeEntry: "time-tracker",
 };
 const SUPERADMIN_ONLY_ENTITIES = new Set(["Customer", "Goal"]);
 const SYSTEM_ONLY_ENTITIES = new Set(["ActivityLog", "VaultAccessLog"]);
@@ -256,6 +262,7 @@ const ENTITY_LABELS_FA = {
   AccountingPeriodLock: "قفل دوره مالی",
   BlogCategory: "دسته‌بندی وبلاگ",
   BlogPost: "پست وبلاگ",
+  BookLoan: "امانت کتاب",
   Comment: "نظر",
   Customer: "مشتری",
   Document: "سند",
@@ -273,6 +280,7 @@ const ENTITY_LABELS_FA = {
   Tag: "برچسب",
   Task: "تسک",
   TaskTemplate: "قالب تسک",
+  TimeEntry: "ثبت زمان",
   User: "کاربر",
   VaultAccessLog: "گزارش دسترسی گاوصندوق",
 };
@@ -280,6 +288,18 @@ const ENTITY_LABELS_FA = {
 const FIELD_LABELS_FA = {
   title: "عنوان",
   name: "نام",
+  book_title: "نام کتاب",
+  borrower_name: "امانت‌گیرنده",
+  borrowed_at: "تاریخ امانت",
+  returned_at: "تاریخ بازگشت",
+  duration_seconds: "مدت زمان",
+  started_at: "زمان شروع",
+  ended_at: "زمان پایان",
+  is_running: "در حال اجرا",
+  billable: "قابل صورتحساب",
+  work_date: "تاریخ فعالیت",
+  task_id: "تسک",
+  task_title: "عنوان تسک",
   status: "وضعیت",
   priority: "اولویت",
   description: "توضیحات",
@@ -1246,7 +1266,7 @@ export async function handleRequest(req, res) {
           if (!rec) return error(res, 404, `${entityName} not found`);
           if (entityName === "ActivityLog" && !activityLogVisibleTo(u, rec)) return error(res, 403, 'Forbidden');
           if (entityName === 'Notification' && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
-          if (!manager && entityName === 'LeaveRequest' && rec.created_by_id !== u.id && rec.user_id !== u.id && rec.employee_id !== u.id) return error(res, 403, 'Forbidden');
+          if (!manager && ['LeaveRequest', 'TimeEntry'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id && rec.employee_id !== u.id) return error(res, 403, 'Forbidden');
           if (vaultEntity) {
             const revealed = revealVaultRecord(rec);
             logVaultAccess(u, "read", entityName, rec);
@@ -1258,7 +1278,7 @@ export async function handleRequest(req, res) {
         let out = [...store];
         if (entityName === "ActivityLog" && u.role !== "superadmin") out = out.filter((r) => activityLogVisibleTo(u, r));
         if (entityName === 'Notification') out = out.filter((r) => r.user_id === u.id);
-        if (!manager && entityName === 'LeaveRequest') out = out.filter(r => r.created_by_id === u.id || r.user_id === u.id || r.employee_id === u.id);
+        if (!manager && ['LeaveRequest', 'TimeEntry'].includes(entityName)) out = out.filter(r => r.created_by_id === u.id || r.user_id === u.id || r.employee_id === u.id);
         // Soft-deleted records are hidden from normal reads (delete undo keeps
         // them in the store; see the restore endpoint below). Only managers may
         // ask for the deleted records.
@@ -1336,6 +1356,23 @@ export async function handleRequest(req, res) {
           rest.author_name = u.full_name || u.email;
           rest.author_email = u.email;
         }
+        if (entityName === "BookLoan") {
+          if (typeof rest.book_title !== "string" || !rest.book_title.trim())
+            return error(res, 400, "book_title is required");
+          rest.book_title = rest.book_title.trim();
+          if (typeof rest.borrower_name === "string") rest.borrower_name = rest.borrower_name.trim();
+          if (!rest.borrower_name)
+            return error(res, 400, "borrower_name is required");
+          rest.status = rest.returned_at ? "returned" : (rest.status === "returned" ? "returned" : "borrowed");
+        }
+        if (entityName === "TimeEntry") {
+          rest.user_id = u.id;
+          rest.user_name = u.full_name || u.email;
+          rest.duration_seconds = Math.max(0, Math.floor(Number(rest.duration_seconds) || 0));
+          rest.billable = Boolean(rest.billable);
+          rest.is_running = Boolean(rest.is_running);
+          if (typeof rest.description === "string") rest.description = rest.description.trim();
+        }
         const rec = {
           ...rest,
           id: randomId(
@@ -1396,7 +1433,7 @@ export async function handleRequest(req, res) {
         if (!rec) return error(res, 404, `${entityName} not found`);
         if (entityName === 'Notification' && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
         if (entityName === 'Comment' && !manager && rec.created_by_id !== u.id) return error(res, 403, 'Forbidden');
-        if (!manager && !isUserEntity && entityName === 'LeaveRequest' && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
+        if (!manager && !isUserEntity && ['LeaveRequest', 'TimeEntry'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
         // Never let a document overwrite its own identity or audit fields.
         let { id: _id, created_date: _cd, created_by_id: _cbi, ...rest } = body;
         if (entityName === 'Notification') {
@@ -1417,6 +1454,29 @@ export async function handleRequest(req, res) {
             if (typeof rest.text !== 'string' || !rest.text.trim()) return error(res, 400, 'text is required');
             rest.text = rest.text.trim();
           }
+        }
+        if (entityName === 'BookLoan') {
+          if (rest.book_title !== undefined) {
+            if (typeof rest.book_title !== 'string' || !rest.book_title.trim()) return error(res, 400, 'book_title is required');
+            rest.book_title = rest.book_title.trim();
+          }
+          if (rest.borrower_name !== undefined) {
+            if (typeof rest.borrower_name !== 'string' || !rest.borrower_name.trim()) return error(res, 400, 'borrower_name is required');
+            rest.borrower_name = rest.borrower_name.trim();
+          }
+          if (rest.returned_at) rest.status = 'returned';
+          else if (rest.returned_at === '') rest.status = 'borrowed';
+        }
+        if (entityName === 'TimeEntry') {
+          for (const immutable of ['user_id', 'user_name', 'created_by', 'created_by_email']) {
+            delete rest[immutable];
+          }
+          if (rest.duration_seconds !== undefined) {
+            rest.duration_seconds = Math.max(0, Math.floor(Number(rest.duration_seconds) || 0));
+          }
+          if (rest.billable !== undefined) rest.billable = Boolean(rest.billable);
+          if (rest.is_running !== undefined) rest.is_running = Boolean(rest.is_running);
+          if (typeof rest.description === 'string') rest.description = rest.description.trim();
         }
         if (isUserEntity) {
           const isSelf = rec.id === u.id;

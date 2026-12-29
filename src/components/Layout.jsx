@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
-import { ChevronDown, LayoutDashboard, Wallet, BarChart3, Calendar, Users, FolderKanban, ListTodo, Menu, Shield, LogOut, UserCircle, Sun, Moon, CalendarDays, Settings, AlertTriangle, X, RefreshCw, Send, Inbox, PanelRightClose, PanelRightOpen, BriefcaseBusiness, FileText, Key, Globe } from "lucide-react";
+import { ChevronDown, LayoutDashboard, Wallet, BarChart3, Calendar, Users, FolderKanban, ListTodo, Menu, Shield, LogOut, UserCircle, Sun, Moon, CalendarDays, Settings, AlertTriangle, X, RefreshCw, Send, Inbox, PanelRightClose, PanelRightOpen, BriefcaseBusiness, FileText, Key, Globe, BookOpen, Timer } from "lucide-react";
 import { roleLabel } from "@/lib/roles";
 import NotificationCenter from "@/components/NotificationCenter";
 import { toast } from "@/components/ui/use-toast";
@@ -20,8 +20,10 @@ const allNavItems = [
   { to: "/meetings", label: "جلسه", icon: Calendar, adminOnly: false, module: "meetings" },
   { to: "/tasks", label: "تسک", icon: ListTodo, adminOnly: false, module: "tasks" },
   { to: "/projects", label: "پروژه", icon: FolderKanban, adminOnly: false, module: "projects" },
+  { to: "/time-tracker", label: "تایم‌ترکر", icon: Timer, adminOnly: false, module: "time-tracker" },
   { to: "/employees", label: "کارکنان", icon: Users, adminOnly: true, module: "employees" },
   { to: "/leave-requests", label: "مرخصی", icon: CalendarDays, adminOnly: false, module: "leave-requests" },
+  { to: "/library", label: "کتابخانه", icon: BookOpen, adminOnly: false, module: "library" },
   { to: "/settings", label: "تنظیمات", icon: Settings, adminOnly: true, module: "settings" },
   { to: "/admin", label: "پنل ادمین", icon: Shield, adminOnly: true, module: "admin" },
   { to: "/website-messages", label: "پیام‌های سایت", icon: Inbox, adminOnly: true, module: "website-messages" },
@@ -34,9 +36,9 @@ const allNavItems = [
 const navGroups = [
   { label: "رموز و اسناد", icon: Key, routes: ["/passwords", "/documents"] },
   { label: "محتوا و وب‌سایت", icon: Globe, routes: ["/site-content", "/blog-content", "/website-messages"] },
-  { label: "پروژه و برنامه‌ریزی", icon: FolderKanban, routes: ["/projects", "/tasks", "/meetings"] },
+  { label: "پروژه و برنامه‌ریزی", icon: FolderKanban, routes: ["/projects", "/tasks", "/meetings", "/time-tracker"] },
   { label: "مالی و گزارش‌ها", icon: Wallet, routes: ["/accounting", "/reports"] },
-  { label: "مدیریت و تیم", icon: Users, routes: ["/employees", "/leave-requests", "/admin", "/settings"] },
+  { label: "مدیریت و تیم", icon: Users, routes: ["/employees", "/leave-requests", "/library", "/admin", "/settings"] },
 ];
 
 function CollapsedGroupFlyout({ group, items, active, onNavigate }) {

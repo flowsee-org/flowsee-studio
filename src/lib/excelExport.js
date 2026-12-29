@@ -417,3 +417,44 @@ function buildIncomeRows(incomeList, projMap) {
     };
   });
 }
+
+function formatDurationHm(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export function buildTimeEntriesWorkbook(entryList = [], projectList = [], taskList = []) {
+  const projMap = new Map(projectList.map((p) => [String(p.id), p.name || p.title || "—"]));
+  const taskMap = new Map(taskList.map((t) => [String(t.id), t.title || t.name || "—"]));
+  const cols = [
+    { header: "ردیف", minWidth: 8 },
+    { header: "شرح فعالیت", minWidth: 30 },
+    { header: "کاربر", minWidth: 20 },
+    { header: "پروژه", minWidth: 20 },
+    { header: "تسک", minWidth: 24 },
+    { header: "تاریخ", minWidth: 14 },
+    { header: "مدت (ساعت:دقیقه)", minWidth: 16 },
+    { header: "مدت (ساعت)", minWidth: 12 },
+    { header: "قابل صورتحساب", minWidth: 14 },
+    { header: "شناسه", minWidth: 14 },
+  ];
+  const rows = entryList.map((entry, idx) => {
+    const secs = Number(entry.duration_seconds || 0);
+    return {
+      "ردیف": idx + 1,
+      "شرح فعالیت": entry.description || "بدون شرح",
+      "کاربر": entry.user_name || entry.created_by || "—",
+      "پروژه": entry.project_id ? (projMap.get(String(entry.project_id)) || entry.project_name || "—") : (entry.project_name || "—"),
+      "تسک": entry.task_id ? (taskMap.get(String(entry.task_id)) || entry.task_title || "—") : (entry.task_title || "—"),
+      "تاریخ": entry.work_date || "—",
+      "مدت (ساعت:دقیقه)": formatDurationHm(secs),
+      "مدت (ساعت)": Number((secs / 3600).toFixed(2)),
+      "قابل صورتحساب": entry.billable ? "بله" : "خیر",
+      "شناسه": String(entry.id ?? ""),
+    };
+  });
+  return createRtlWorkbook("گزارش زمان", rows, cols);
+}
+
