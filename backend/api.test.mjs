@@ -37,10 +37,11 @@ test('local authentication, permissions, persistence, uploads and logout', async
   assert.equal((await call(`${base}/entities/Task/${task.data.id}`, 'DELETE', undefined, admin)).status, 200);
   assert.equal((await call(`${base}/entities/Task/${task.data.id}/restore`, 'POST', {}, staff)).status, 403);
   assert.equal((await call(`${base}/entities/Task/${task.data.id}/restore`, 'POST', {}, admin)).status, 200);
-  const form = new FormData(); form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'test.txt');
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const form = new FormData(); form.append('file', new Blob([pngBytes], { type: 'image/png' }), 'test.png');
   const upload = await fetch(origin + `${base}/integration-endpoints/Core/UploadFile`, { method: 'POST', headers: { Authorization: `Bearer ${admin}` }, body: form });
   assert.equal(upload.status, 200);
-  assert.match((await upload.json()).file_url, /^data:text\/plain;base64,/);
+  assert.match((await upload.json()).file_url, /^data:image\/png;base64,/);
   const backup = await call(`${base}/backup`, 'GET', undefined, admin);
   assert.equal(backup.status, 200);
   assert.equal(backup.data.secret, undefined);

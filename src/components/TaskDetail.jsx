@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { studio } from '@/api/studioClient';
-import { X, Clock, ArrowUpRight, MessageSquare, FileText, Tag, Plus, Check, Share2, Copy } from 'lucide-react';
+import { X, Clock, ArrowUpRight, MessageSquare, FileText, Tag, Plus, Check, Share2, Copy, FolderKanban } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import SubtaskList from './SubtaskList';
 import TaskComments from './TaskComments';
@@ -10,11 +10,44 @@ import { toast } from '@/components/ui/use-toast';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 import { fetchAllTags, persistNewTag, subscribeToTags, getCachedTags } from '@/lib/tags';
 import { normalizeSubtasks } from '@/lib/subtasks';
+import {
+  buildTaskProjectFields,
+  getTaskProjectIds,
+  projectIdSetsEqual,
+  resolveProjectNames,
+} from '@/lib/taskProjects';
 
 const priorityLabels = { low: 'کم', medium: 'متوسط', high: 'زیاد' };
 const priorityColors = { low: 'bg-slate-100 text-slate-600', medium: 'bg-amber-100 text-amber-700', high: 'bg-red-100 text-red-700' };
-const statusLabels = { todo: 'در انتظار', in_progress: 'در حال انجام', done: 'انجم شده' };
+const statusLabels = { todo: 'در انتظار', in_progress: 'در حال انجام', done: 'انجام شده' };
 const statusColors = { todo: 'bg-slate-100 text-slate-600', in_progress: 'bg-blue-100 text-blue-700', done: 'bg-green-100 text-green-700' };
+
+const normalizeTaskForForm = (task) => ({
+  ...task,
+  project_ids: getTaskProjectIds(task),
+  tags: Array.isArray(task?.tags) ? task.tags : [],
+  subtasks: normalizeSubtasks(task?.subtasks),
+});
+
+const getTaskSyncSignature = (task) => {
+  if (!task) return '';
+  return JSON.stringify({
+    id: task.id ?? '',
+    updated_date: task.updated_date ?? '',
+    title: task.title ?? '',
+    description: task.description ?? '',
+    status: task.status ?? '',
+    priority: task.priority ?? '',
+    due_date: task.due_date ?? '',
+    time_spent: Number(task.time_spent || 0),
+    archived: Boolean(task.archived),
+    project_ids: getTaskProjectIds(task).sort(),
+    assignees: Array.isArray(task.assignees) ? task.assignees : [],
+    tags: Array.isArray(task.tags) ? task.tags : [],
+    subtasks: normalizeSubtasks(task.subtasks),
+    share_token: task.share_token ?? '',
+  });
+};
 
 const getTimeAgo = (dateString) => {
   if (!dateString) return '';
@@ -32,26 +65,22 @@ const getTimeAgo = (dateString) => {
   return date.toLocaleDateString('fa-IR');
 };
 
-export default function TaskDetail({ task, onClose, onSaved, projects }) {
+export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
   const { user } = useAuth();
   const userName = user?.full_name || user?.email || '';
   const [employees, setEmployees] = useState([]);
-  const [form, setForm] = useState(() => ({
-    ...task,
-    tags: Array.isArray(task?.tags) ? task.tags : [],
-    subtasks: normalizeSubtasks(task?.subtasks),
-  }));
+  const [form, setForm] = useState(() => normalizeTaskForForm(task));
   const formRef = useRef(form);
   formRef.current = form;
-  const initialTaskRef = useRef({
-    ...task,
-    tags: Array.isArray(task?.tags) ? task.tags : [],
-    subtasks: normalizeSubtasks(task?.subtasks),
-  });
+  const initialTaskRef = useRef(normalizeTaskForForm(task));
+  const prevTaskIdRef = useRef(task?.id);
+  const prevTaskSigRef = useRef(getTaskSyncSignature(task));
   const [activities, setActivities] = useState([]);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('details'); // details, comments, activity
-  const [shareLink, setShareLink] = useState('');
+  const [shareLink, setShareLink] = useState(() =>
+    task?.share_token ? `${window.location.origin}/tasks/shared/${task.share_token}` : ''
+  );
   const [sharing, setSharing] = useState(false);
   const [availableTags, setAvailableTags] = useState(() => getCachedTags());
   const [newTagInput, setNewTagInput] = useState('');
@@ -63,14 +92,14 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
     const f = formRef.current;
     if (!f) return false;
     return (
-      f.title !== t.title ||
-      f.description !== (t.description || '') ||
-      f.project_id !== (t.project_id || '') ||
-      f.status !== t.status ||
-      f.priority !== t.priority ||
-      f.due_date !== (t.due_date || '') ||
-      f.time_spent !== (t.time_spent || 0) ||
-      f.archived !== !!t.archived ||
+      (f.title || '') !== (t.title || '') ||
+      (f.description || '') !== (t.description || '') ||
+      !projectIdSetsEqual(getTaskProjectIds(f), getTaskProjectIds(t)) ||
+      (f.status || '') !== (t.status || '') ||
+      (f.priority || '') !== (t.priority || '') ||
+      (f.due_date || '') !== (t.due_date || '') ||
+      Number(f.time_spent || 0) !== Number(t.time_spent || 0) ||
+      Boolean(f.archived) !== Boolean(t.archived) ||
       JSON.stringify(f.assignees || []) !== JSON.stringify(t.assignees || []) ||
       JSON.stringify(f.tags || []) !== JSON.stringify(t.tags || []) ||
       JSON.stringify(f.subtasks || []) !== JSON.stringify(t.subtasks || [])
@@ -82,8 +111,12 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
       setSaving(true);
       try {
         const currentForm = formRef.current;
-        const proj = projects.find((p) => p.id === currentForm.project_id);
-        const data = { ...currentForm, project_name: proj?.name || currentForm.project_name || '' };
+        const projectFields = buildTaskProjectFields(
+          getTaskProjectIds(currentForm),
+          projects,
+          currentForm.project_name
+        );
+        const data = { ...currentForm, ...projectFields };
         await studio.entities.Task.update(task.id, data);
         toast({ title: 'تغییرات تسک ذخیره شد' });
         onSaved?.();
@@ -97,9 +130,12 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
     onClose();
   };
 
+  const handleCloseRef = useRef(handleClose);
+  handleCloseRef.current = handleClose;
+
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') handleClose();
+      if (event.key === 'Escape') handleCloseRef.current?.();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
@@ -112,25 +148,31 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
 
   useEffect(() => {
     loadTeamMembers({ includeEmployees: user?.role === 'superadmin' }).then((members) => setEmployees(filterAssignees(members)));
-    if (task) {
-      const initialForm = {
-        ...task,
-        tags: Array.isArray(task?.tags) ? task.tags : [],
-        subtasks: normalizeSubtasks(task?.subtasks),
-      };
-      setForm(initialForm);
-      initialTaskRef.current = { ...initialForm };
-      if (task.share_token) {
-        setShareLink(`${window.location.origin}/tasks/shared/${task.share_token}`);
-      }
+  }, [user?.role]);
+
+  const taskSyncSignature = getTaskSyncSignature(task);
+
+  useEffect(() => {
+    if (!task) return;
+    const taskIdChanged = String(prevTaskIdRef.current ?? '') !== String(task.id ?? '');
+    const sigChanged = prevTaskSigRef.current !== taskSyncSignature;
+
+    if (taskIdChanged || (sigChanged && !isDirty())) {
+      const nextForm = normalizeTaskForForm(task);
+      setForm(nextForm);
+      initialTaskRef.current = { ...nextForm };
+      setShareLink(task.share_token ? `${window.location.origin}/tasks/shared/${task.share_token}` : '');
     }
-    setActivities([]);
+    prevTaskIdRef.current = task.id;
+    prevTaskSigRef.current = taskSyncSignature;
+
     let cancelled = false;
+    if (taskIdChanged) setActivities([]);
     loadActivities(task, (items) => {
       if (!cancelled) setActivities(items);
     });
     return () => { cancelled = true; };
-  }, [task?.id, user?.role]);
+  }, [task?.id, taskSyncSignature]);
 
   const loadActivities = async (currentTask, commit) => {
     if (!currentTask?.id) return;
@@ -138,7 +180,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
       // The hosted SDK can ignore the filter, so always enforce entity and id locally.
       const data = await studio.entities.ActivityLog.list('-created_date', 500);
       const taskId = String(currentTask.id);
-      const projectId = String(currentTask.project_id ?? currentTask.project?.id ?? '');
+      const projectIds = new Set(getTaskProjectIds(currentTask));
       const normalizeType = (value) => String(value ?? '').trim().toLocaleLowerCase().replace(/s$/, '');
       const taskTitle = String(currentTask.title || '').trim().toLocaleLowerCase();
       const scopedActivities = data.filter((activity) => {
@@ -148,7 +190,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
         const relatedProjectId = String(activity.project_id ?? activity.projectId ?? '');
         const details = String(activity.details ?? activity.description ?? '').toLocaleLowerCase();
         if (type === 'task') return entityId === taskId || relatedTaskId === taskId || (!entityId && !relatedTaskId && taskTitle.length >= 6 && details.includes(taskTitle));
-        if (type === 'project' && projectId) return entityId === projectId || relatedProjectId === projectId;
+        if (type === 'project' && projectIds.size > 0) return projectIds.has(entityId) || projectIds.has(relatedProjectId);
         if (!type && !entityId && !relatedTaskId && !relatedProjectId && taskTitle.length >= 6) return details.includes(taskTitle);
         return false;
       });
@@ -163,12 +205,16 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
     if (!form.title) return;
     setSaving(true);
     try {
-      const proj = projects.find((p) => p.id === form.project_id);
-      const taskFields = { ...form };
-      const data = { ...taskFields, project_name: proj?.name || form.project_name || '' };
+      const projectFields = buildTaskProjectFields(
+        getTaskProjectIds(form),
+        projects,
+        form.project_name
+      );
+      const data = { ...form, ...projectFields };
       await studio.entities.Task.update(task.id, data);
+      initialTaskRef.current = normalizeTaskForForm(data);
       toast({ title: 'تسک بروزرسانی شد' });
-      onSaved();
+      onSaved?.();
       onClose();
     } catch (err) {
       console.error(err);
@@ -201,8 +247,10 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
       const token = Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 14);
       await studio.entities.Task.update(task.id, { share_token: token });
       setForm((current) => ({ ...current, share_token: token }));
+      if (initialTaskRef.current) initialTaskRef.current.share_token = token;
       setShareLink(`${window.location.origin}/tasks/shared/${token}`);
-      toast({ title: "لینک به‌اشتراک‌گذاری ساخت", description: "این لینک را با همکاران به‌اشتراک بگذارید." });
+      toast({ title: "لینک به‌اشتراک‌گذاری ساخته شد", description: "این لینک را با همکاران به‌اشتراک بگذارید." });
+      onSaved?.();
     } catch (err) {
       toast({ title: "ساخت لینک ناموفق بود", description: err.message, variant: "destructive" });
     } finally {
@@ -221,12 +269,16 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
     try {
       const currentForm = formRef.current || form;
       const remainingSubtasks = normalizeSubtasks(currentForm.subtasks).filter((_, i) => i !== index);
+      const projectFields = buildTaskProjectFields(
+        getTaskProjectIds(currentForm),
+        projects,
+        currentForm.project_name
+      );
 
       // 1. Create the new main task
       const newTaskData = {
         title: subtaskTitle,
-        project_id: currentForm.project_id || '',
-        project_name: currentForm.project_name || '',
+        ...projectFields,
         priority: currentForm.priority || 'medium',
         status: 'todo',
         assignees: Array.isArray(currentForm.assignees) ? [...currentForm.assignees] : [],
@@ -238,16 +290,14 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
       await studio.entities.Task.create(newTaskData);
 
       // 2. Update current task without this subtask
-      const updatedForm = { ...currentForm, subtasks: remainingSubtasks };
+      const updatedForm = { ...currentForm, ...projectFields, subtasks: remainingSubtasks };
       setForm(updatedForm);
       formRef.current = updatedForm;
       if (initialTaskRef.current) {
         initialTaskRef.current.subtasks = remainingSubtasks;
       }
 
-      const proj = projects.find((p) => p.id === updatedForm.project_id);
-      const data = { ...updatedForm, project_name: proj?.name || updatedForm.project_name || '' };
-      await studio.entities.Task.update(task.id, data);
+      await studio.entities.Task.update(task.id, updatedForm);
 
       toast({
         title: 'تبدیل به تسک اصلی انجام شد',
@@ -263,13 +313,18 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
   };
 
   const addTime = async (hours) => {
-    const newTime = (form.time_spent || 0) + hours;
-    setForm({ ...form, time_spent: newTime });
+    const previousTime = Number(form.time_spent || 0);
+    const newTime = previousTime + hours;
+    setForm((current) => ({ ...current, time_spent: newTime }));
     try {
       await studio.entities.Task.update(task.id, { time_spent: newTime });
+      if (initialTaskRef.current) initialTaskRef.current.time_spent = newTime;
       toast({ title: `${faNum(hours)} ساعت اضافه شد` });
+      onSaved?.();
     } catch (err) {
       console.error(err);
+      setForm((current) => ({ ...current, time_spent: previousTime }));
+      toast({ title: 'خطا در ثبت ساعت کار', description: err?.message, variant: 'destructive' });
     }
   };
 
@@ -283,6 +338,27 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
     setTags([...selectedTags, val]);
     setNewTagInput('');
     await persistNewTag(val);
+  };
+
+  const selectedProjectIds = getTaskProjectIds(form);
+  const selectedProjectChips = selectedProjectIds
+    .map((id) => {
+      const pp = projects.find((p) => String(p.id) === String(id));
+      return pp ? { id: String(pp.id), name: pp.name } : null;
+    })
+    .filter(Boolean);
+  const fallbackProjectNames = selectedProjectChips.length === 0
+    ? resolveProjectNames(selectedProjectIds, projects, form.project_name)
+    : [];
+  const toggleProject = (projectId) => {
+    const target = String(projectId);
+    setForm((current) => {
+      const existing = getTaskProjectIds(current);
+      const updated = existing.includes(target)
+        ? existing.filter((id) => id !== target)
+        : [...existing, target];
+      return { ...current, ...buildTaskProjectFields(updated, projects) };
+    });
   };
 
   return (
@@ -312,6 +388,21 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
                 {priorityLabels[form?.priority || task?.priority]}
               </span>
             )}
+            {selectedProjectChips.map((proj) => (
+              <span key={`proj-${proj.id}`} className="inline-flex max-w-40 items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                <FolderKanban className="w-3 h-3 shrink-0" />
+                <span className="truncate">{proj.name}</span>
+                <button type="button" onClick={() => toggleProject(proj.id)} className="rounded hover:text-destructive" aria-label={`حذف پروژه ${proj.name}`}>
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+            {fallbackProjectNames.map((name) => (
+              <span key={`proj-fb-${name}`} className="inline-flex max-w-40 items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                <FolderKanban className="w-3 h-3 shrink-0" />
+                <span className="truncate">{name}</span>
+              </span>
+            ))}
             {selectedTags.map((tag) => (
               <span key={tag} className="inline-flex max-w-32 items-center gap-1 truncate rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                 {tag}
@@ -400,10 +491,31 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium block mb-1.5">پروژه(ها)</label>
+                  {selectedProjectChips.length > 0 && (
+                    <div className="mb-2 flex flex-wrap gap-1.5">
+                      {selectedProjectChips.map((proj) => (
+                        <span
+                          key={`chip-${proj.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+                        >
+                          <span className="max-w-32 truncate">{proj.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleProject(proj.id)}
+                            aria-label={`حذف پروژه ${proj.name}`}
+                            className="hover:text-destructive"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div className="border border-input rounded-xl p-2.5 bg-card max-h-40 overflow-y-auto space-y-1.5">
                     {projects.length === 0 && <p className="text-xs text-muted-foreground text-center py-2">پروژه‌ای ثبت نشده</p>}
                     {projects.map((p) => {
-                      const checked = Array.isArray(form.project_ids) ? form.project_ids.includes(p.id) : String(form.project_id) === String(p.id);
+                      const projectIdStr = String(p.id);
+                      const checked = selectedProjectIds.includes(projectIdStr);
                       return (
                         <label
                           key={p.id}
@@ -412,22 +524,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={() => {
-                              const current = Array.isArray(form.project_ids) ? [...form.project_ids] : (form.project_id ? [form.project_id] : []);
-                              const updated = current.includes(p.id)
-                                ? current.filter((id) => id !== p.id)
-                                : [...current, p.id];
-                              const projNames = updated.map((id) => {
-                                const pp = projects.find((pr) => String(pr.id) === String(id));
-                                return pp ? pp.name : "";
-                              }).filter(Boolean);
-                              setForm((current) => ({
-                                ...current,
-                                project_ids: updated,
-                                project_id: updated[0] || "",
-                                project_name: projNames.join("، "),
-                              }));
-                            }}
+                            onChange={() => toggleProject(projectIdStr)}
                             className="w-3.5 h-3.5 accent-primary shrink-0"
                           />
                           <span className="truncate text-sm">{p.name}</span>
@@ -648,19 +745,51 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
               {activities.length === 0 ? (
                 <p className="text-center text-muted-foreground py-8 text-sm">هیچ فعالیتی ثبت نشده</p>
               ) : (
-                activities.map((a) => (
-                  <div key={a.id} className="flex items-start gap-3 p-3 rounded-xl bg-accent/50">
-                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                      <Clock className="w-4 h-4 text-primary" />
+                activities.map((a) => {
+                  const changes = Array.isArray(a.changes) ? a.changes : [];
+                  return (
+                    <div key={a.id} className="flex items-start gap-3 p-3 rounded-xl bg-accent/50">
+                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                        <Clock className="w-4 h-4 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm break-words">{a.details}</p>
+                        {changes.length > 0 && (
+                          <div className="mt-2 space-y-1.5">
+                            {changes.map((change, idx) => (
+                              <div
+                                key={`${change.field || idx}-${idx}`}
+                                className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs"
+                              >
+                                <span className="font-semibold text-foreground shrink-0">
+                                  {change.label || change.field}:
+                                </span>
+                                {change.redacted ? (
+                                  <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
+                                    مقدار محرمانه به‌روزرسانی شد
+                                  </span>
+                                ) : (
+                                  <span className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                    <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-red-700 dark:text-red-400 break-words max-w-full">
+                                      {change.from || 'خالی'}
+                                    </span>
+                                    <span className="text-muted-foreground" aria-hidden="true">←</span>
+                                    <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-400 break-words max-w-full">
+                                      {change.to || 'خالی'}
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <p className="text-xs text-muted-foreground mt-1.5">
+                          {a.user_name} • {getTimeAgo(a.created_date)}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm">{a.details}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {a.user_name} • {getTimeAgo(a.created_date)}
-                      </p>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           )}

@@ -4,8 +4,10 @@ const tokenKey = 'studio_access_token';
 export async function request(path, method = 'GET', body) {
   const token = localStorage.getItem(tokenKey);
   const multipart = body instanceof FormData;
+  const normalizedMethod = String(method || 'GET').toUpperCase();
   const res = await fetch(path, {
-    method,
+    method: normalizedMethod,
+    ...(normalizedMethod === 'GET' ? { cache: 'no-store' } : {}),
     headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(!multipart && body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),

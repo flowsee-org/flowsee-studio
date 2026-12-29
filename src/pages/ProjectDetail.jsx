@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { studio } from "@/api/studioClient";
-import { ArrowRight, Users, ListTodo, FolderKanban, UserCircle, Flag, File, MessageSquare, DollarSign, CheckSquare, TrendingUp, TrendingDown } from "lucide-react";
+import { ArrowRight, Users, ListTodo, FolderKanban, UserCircle, Flag, File, MessageSquare, DollarSign, CheckSquare, TrendingUp, TrendingDown, Paperclip } from "lucide-react";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
 import TaskDetail from "@/components/TaskDetail";
+import ReceiptPreviewModal from "@/components/ReceiptPreviewModal";
+import { toast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
+import { taskBelongsToProject } from "@/lib/taskProjects";
 
 const statusLabels = { active: "فعال", completed: "تکمیل شده", paused: "متوقف شده" };
 const statusColors = { active: "bg-green-100 text-green-700", completed: "bg-blue-100 text-blue-700", paused: "bg-amber-100 text-amber-700" };
@@ -15,33 +18,58 @@ export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { isSuperadmin } = useAuth();
+  const [projects, setProjects] = useState([]);
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [incomes, setIncomes] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
+  const [previewReceipt, setPreviewReceipt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview'); // overview, tasks, milestones, files, updates, budget
 
-  useEffect(() => {
-    (async () => {
-      // Expense/Income belong to the superadmin-only accounting module. Never
-      // request them for other users; load every source independently.
-      const results = await Promise.allSettled([
-        studio.entities.Project.list(),
-        studio.entities.Task.list(),
-        isSuperadmin ? studio.entities.Expense.list() : Promise.resolve([]),
-        isSuperadmin ? studio.entities.Income.list() : Promise.resolve([]),
-      ]);
-      const valueOf = (r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []);
-      const [allProjects, allTasks, allExpenses, allIncomes] = results.map(valueOf);
-      setProject(allProjects.find((p) => p.id === id));
-      setTasks(allTasks.filter((t) => t.project_id === id || (Array.isArray(t.project_ids) && t.project_ids.includes(id))));
-      setExpenses(allExpenses.filter((e) => e.project_id === id));
-      setIncomes(allIncomes.filter((i) => i.project_id === id));
-      setLoading(false);
-    })();
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
+    // Expense/Income belong to the superadmin-only accounting module. Never
+    // request them for other users; load every source independently.
+    const results = await Promise.allSettled([
+      studio.entities.Project.list(),
+      studio.entities.Task.list(),
+      isSuperadmin ? studio.entities.Expense.list() : Promise.resolve([]),
+      isSuperadmin ? studio.entities.Income.list() : Promise.resolve([]),
+    ]);
+    const valueOf = (r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []);
+    const [allProjects, allTasks, allExpenses, allIncomes] = results.map(valueOf);
+    if (results[0].status === "fulfilled") {
+      setProjects(allProjects);
+      setProject(allProjects.find((p) => String(p.id) === String(id)) || null);
+    }
+    if (results[1].status === "fulfilled") {
+      const nextTasks = allTasks.filter((t) => taskBelongsToProject(t, id));
+      setTasks(nextTasks);
+      setSelectedTask((prev) => {
+        if (!prev) return null;
+        return allTasks.find((t) => String(t.id) === String(prev.id)) || prev;
+      });
+    }
+    if (results[2].status === "fulfilled") {
+      setExpenses(allExpenses.filter((e) => String(e.project_id) === String(id)));
+    }
+    if (results[3].status === "fulfilled") {
+      setIncomes(allIncomes.filter((i) => String(i.project_id) === String(id)));
+    }
+    if (!silent) setLoading(false);
   }, [id, isSuperadmin]);
+
+  useEffect(() => {
+    loadData();
+    const unsubTasks = studio.entities.Task.subscribe(() => loadData({ silent: true }));
+    const unsubProjects = studio.entities.Project.subscribe(() => loadData({ silent: true }));
+    return () => {
+      unsubTasks?.();
+      unsubProjects?.();
+    };
+  }, [loadData]);
 
   if (loading)
     return (
@@ -404,12 +432,25 @@ export default function ProjectDetail() {
             ) : (
               <div className="space-y-2">
                 {incomes.map((inc) => (
-                  <div key={inc.id} className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-                    <div>
-                      <p className="font-medium text-sm">{inc.title}</p>
+                  <div key={inc.id} className="flex items-center justify-between gap-2 p-3 bg-green-50 rounded-lg">
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm truncate">{inc.title}</p>
                       <p className="text-xs text-muted-foreground">{inc.date}</p>
                     </div>
-                    <span className="text-sm font-bold text-green-600">+{faNum(inc.amount)}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {inc.receipt_url && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReceipt({ url: inc.receipt_url, title: inc.title || "رسید درآمد" })}
+                          className="inline-flex items-center gap-1 rounded-lg border border-green-200 bg-white px-2 py-1 text-xs text-green-700 hover:bg-green-100"
+                          title="مشاهده رسید"
+                        >
+                          <Paperclip className="w-3.5 h-3.5" />
+                          <span>رسید</span>
+                        </button>
+                      )}
+                      <span className="text-sm font-bold text-green-600">+{faNum(inc.amount)}</span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -425,12 +466,25 @@ export default function ProjectDetail() {
             ) : (
               <div className="space-y-2">
                 {expenses.map((exp) => (
-                  <div key={exp.id} className="flex items-center justify-between p-3 bg-red-50 rounded-lg">
-                    <div>
-                      <p className="font-medium text-sm">{exp.title}</p>
+                  <div key={exp.id} className="flex items-center justify-between gap-2 p-3 bg-red-50 rounded-lg">
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm truncate">{exp.title}</p>
                       <p className="text-xs text-muted-foreground">{exp.date} • {exp.category}</p>
                     </div>
-                    <span className="text-sm font-bold text-red-600">−{faNum(exp.amount)}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {exp.receipt_url && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReceipt({ url: exp.receipt_url, title: exp.title || "رسید هزینه" })}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-100"
+                          title="مشاهده رسید"
+                        >
+                          <Paperclip className="w-3.5 h-3.5" />
+                          <span>رسید</span>
+                        </button>
+                      )}
+                      <span className="text-sm font-bold text-red-600">−{faNum(exp.amount)}</span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -441,13 +495,20 @@ export default function ProjectDetail() {
 
       {selectedTask && <TaskDetail
         task={selectedTask}
-        projects={[project]}
+        projects={projects.length > 0 ? projects : [project]}
         onClose={() => setSelectedTask(null)}
         onSaved={async () => {
-          const updatedTasks = await studio.entities.Task.list();
-          setTasks((updatedTasks || []).filter((task) => String(task.project_id) === String(id) || (Array.isArray(task.project_ids) && task.project_ids.includes(id))));
+          await loadData({ silent: true });
         }}
       />}
+
+      {previewReceipt && (
+        <ReceiptPreviewModal
+          receiptUrl={previewReceipt.url}
+          title={previewReceipt.title}
+          onClose={() => setPreviewReceipt(null)}
+        />
+      )}
 
       {/* Completion Checklist */}
       <div className="bg-card rounded-2xl border border-border p-5 mt-4">
@@ -463,11 +524,22 @@ export default function ProjectDetail() {
                 <input
                   type="checkbox"
                   checked={item.done}
-                  onChange={() => {
-                    const updated = [...(project.completion_checklist || [])];
-                    updated[i] = { ...updated[i], done: !updated[i].done };
-                    studio.entities.Project.update(project.id, { completion_checklist: updated });
-                    setProject({ ...project, completion_checklist: updated });
+                  onChange={async () => {
+                    const previousChecklist = [...(project.completion_checklist || [])];
+                    const updated = previousChecklist.map((entry, idx) =>
+                      idx === i ? { ...entry, done: !entry.done } : entry
+                    );
+                    setProject((current) => current ? { ...current, completion_checklist: updated } : current);
+                    try {
+                      await studio.entities.Project.update(project.id, { completion_checklist: updated });
+                    } catch (err) {
+                      setProject((current) => current ? { ...current, completion_checklist: previousChecklist } : current);
+                      toast({
+                        title: "خطا در ذخیره چک‌لیست پروژه",
+                        description: err?.message || "تغییر ذخیره نشد. دوباره تلاش کنید.",
+                        variant: "destructive",
+                      });
+                    }
                   }}
                   className="w-4 h-4 accent-primary"
                 />

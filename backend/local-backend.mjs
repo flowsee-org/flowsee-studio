@@ -249,6 +249,305 @@ function logVaultAccess(u, action, entityName, rec, extra = {}) {
   });
 }
 
+// ------------------------------------------------ activity diffs & uploads
+const ENTITY_LABELS_FA = {
+  AppSettings: "تنظیمات",
+  ActivityLog: "گزارش فعالیت",
+  AccountingPeriodLock: "قفل دوره مالی",
+  BlogCategory: "دسته‌بندی وبلاگ",
+  BlogPost: "پست وبلاگ",
+  Comment: "نظر",
+  Customer: "مشتری",
+  Document: "سند",
+  Employee: "کارمند",
+  Expense: "هزینه",
+  Goal: "هدف",
+  Income: "درآمد",
+  LeaveRequest: "درخواست مرخصی",
+  Meeting: "جلسه",
+  Notification: "اعلان",
+  Password: "رمز عبور",
+  Project: "پروژه",
+  Salary: "حقوق",
+  SiteProject: "پروژه سایت",
+  Tag: "برچسب",
+  Task: "تسک",
+  TaskTemplate: "قالب تسک",
+  User: "کاربر",
+  VaultAccessLog: "گزارش دسترسی گاوصندوق",
+};
+
+const FIELD_LABELS_FA = {
+  title: "عنوان",
+  name: "نام",
+  status: "وضعیت",
+  priority: "اولویت",
+  description: "توضیحات",
+  project_id: "پروژه",
+  project_ids: "پروژه‌ها",
+  project_name: "نام پروژه",
+  assignees: "مسئولان",
+  assignee: "مسئول",
+  due_date: "تاریخ سررسید",
+  tags: "برچسب‌ها",
+  subtasks: "زیرتسک‌ها",
+  checklist: "چک‌لیست",
+  completion_checklist: "چک‌لیست تکمیل",
+  time_spent: "زمان صرف‌شده",
+  archived: "بایگانی",
+  amount: "مبلغ",
+  category: "دسته‌بندی",
+  date: "تاریخ",
+  receipt_url: "رسید",
+  notes: "یادداشت",
+  value: "مقدار محرمانه",
+  username: "نام کاربری",
+  url: "آدرس",
+  share_token: "لینک اشتراک‌گذاری",
+  recurring_config: "تنظیمات تکرار",
+  start_date: "تاریخ شروع",
+  end_date: "تاریخ پایان",
+  manager: "مدیر",
+  members: "اعضا",
+  budget: "بودجه",
+  color: "رنگ",
+  role: "نقش",
+  full_name: "نام کامل",
+  phone: "شماره تماس",
+  department: "دپارتمان",
+  position: "سمت",
+  is_active: "وضعیت حساب",
+  module_access: "دسترسی ماژول‌ها",
+  module_sub_access: "دسترسی زیربخش‌ها",
+  text: "متن",
+  read: "وضعیت مطالعه",
+  month: "ماه",
+  base_pay: "حقوق پایه",
+  overtime: "اضافه‌کاری",
+  deductions: "کسورات",
+  benefits: "مزایا",
+  employee_name: "نام کارمند",
+  attachments: "پیوست‌ها",
+  files: "فایل‌ها",
+  status_updates: "به‌روزرسانی‌ها",
+};
+
+const VALUE_LABELS_FA = {
+  todo: "در انتظار",
+  in_progress: "در حال انجام",
+  done: "انجام شده",
+  active: "فعال",
+  completed: "تکمیل شده",
+  paused: "متوقف شده",
+  approved: "تأیید شده",
+  pending: "در انتظار",
+  rejected: "رد شده",
+  paid: "پرداخت شده",
+  low: "کم",
+  medium: "متوسط",
+  high: "زیاد",
+  urgent: "فوری",
+  user: "کاربر",
+  admin: "مدیر",
+  superadmin: "مدیر ارشد",
+};
+
+const IGNORED_DIFF_FIELDS = new Set([
+  "id",
+  "updated_date",
+  "updated_by",
+  "created_date",
+  "created_by",
+  "created_by_id",
+  "created_by_email",
+  "password_hash",
+  "session_version",
+  "has_value",
+  "deleted_at",
+  "deleted_by",
+  "force_logout",
+]);
+
+const SET_LIKE_DIFF_FIELDS = new Set(["project_ids", "assignees", "tags", "members", "module_access", "skills"]);
+
+function entityLabelFa(entityName) {
+  return ENTITY_LABELS_FA[entityName] || entityName;
+}
+
+function normalizeForDiff(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed === "" ? null : value;
+  }
+  if (Array.isArray(value)) {
+    const items = value.map(normalizeForDiff).filter((v) => v !== null);
+    return items.length === 0 ? null : items;
+  }
+  if (typeof value === "object") {
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      const norm = normalizeForDiff(value[key]);
+      if (norm !== null) out[key] = norm;
+    }
+    return Object.keys(out).length === 0 ? null : out;
+  }
+  return value;
+}
+
+function stableStringify(value) {
+  return JSON.stringify(normalizeForDiff(value));
+}
+
+function valuesEqualForDiff(field, beforeVal, afterVal) {
+  if (SET_LIKE_DIFF_FIELDS.has(field)) {
+    const toSortedSet = (v) =>
+      Array.isArray(v)
+        ? [...new Set(v.map((item) => String(item ?? "").trim()).filter(Boolean))].sort()
+        : [];
+    return JSON.stringify(toSortedSet(beforeVal)) === JSON.stringify(toSortedSet(afterVal));
+  }
+  return stableStringify(beforeVal) === stableStringify(afterVal);
+}
+
+function truncateText(text, maxLen = 120) {
+  const clean = String(text ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return "خالی";
+  return clean.length > maxLen ? `${clean.slice(0, maxLen)}…` : clean;
+}
+
+function formatDiffValue(field, value) {
+  const norm = normalizeForDiff(value);
+  if (norm === null) return "خالی";
+  if (field === "receipt_url") return "فایل رسید پیوست‌شده";
+  if (field === "share_token") return "لینک فعال";
+  if (field === "archived") return norm ? "بایگانی‌شده" : "فعال";
+  if (typeof norm === "boolean") return norm ? "بله" : "خیر";
+  if (field === "status" || field === "priority" || field === "role") {
+    return VALUE_LABELS_FA[String(norm)] || String(norm);
+  }
+  if (field === "project_ids" && Array.isArray(norm)) {
+    const projectMap = new Map(
+      (db.entities["Project"] || []).map((p) => [String(p.id), p.name || String(p.id)])
+    );
+    return truncateText(norm.map((id) => projectMap.get(String(id)) || String(id)).join("، "), 160);
+  }
+  if ((field === "subtasks" || field === "checklist" || field === "completion_checklist") && Array.isArray(norm)) {
+    const done = norm.filter((item) => item && typeof item === "object" && item.done).length;
+    return `${norm.length} مورد (${done} انجام شده)`;
+  }
+  if (Array.isArray(norm)) {
+    const joined = norm
+      .map((item) => (typeof item === "object" ? item.title || item.name || item.text || JSON.stringify(item) : String(item)))
+      .join("، ");
+    return truncateText(joined, 160);
+  }
+  if (typeof norm === "object") {
+    return truncateText(JSON.stringify(norm), 120);
+  }
+  return truncateText(norm, 120);
+}
+
+function computeEntityDiff(entityName, beforeRec, patch, options = {}) {
+  const { vaultEntity = false, rawPrevVaultValue, rawNextVaultValue, hasNextVaultValue = false } = options;
+  const changes = [];
+  const keys = Object.keys(patch || {});
+  const changedFields = new Set();
+
+  for (const field of keys) {
+    if (IGNORED_DIFF_FIELDS.has(field)) continue;
+    if (vaultEntity && field === "value") continue;
+    const beforeVal = beforeRec?.[field];
+    const afterVal = patch[field];
+    if (valuesEqualForDiff(field, beforeVal, afterVal)) continue;
+    changedFields.add(field);
+    changes.push({
+      field,
+      label: FIELD_LABELS_FA[field] || field,
+      from: formatDiffValue(field, beforeVal),
+      to: formatDiffValue(field, afterVal),
+    });
+  }
+
+  // Handle Vault secret comparison on plaintext values in memory without ever
+  // storing plaintext or ciphertext in ActivityLog.
+  if (vaultEntity && hasNextVaultValue) {
+    const prevNorm = rawPrevVaultValue === undefined || rawPrevVaultValue === null ? "" : String(rawPrevVaultValue);
+    const nextNorm = rawNextVaultValue === undefined || rawNextVaultValue === null ? "" : String(rawNextVaultValue);
+    if (prevNorm !== nextNorm) {
+      changes.push({
+        field: "value",
+        label: FIELD_LABELS_FA.value,
+        redacted: true,
+      });
+    }
+  }
+
+  // Suppress redundant derived fields when the canonical array field changed.
+  const filtered = changes.filter((entry) => {
+    if ((entry.field === "project_id" || entry.field === "project_name") && changedFields.has("project_ids")) {
+      return false;
+    }
+    if (entry.field === "assignee" && changedFields.has("assignees")) {
+      return false;
+    }
+    return true;
+  });
+
+  return filtered;
+}
+
+function formatUpdateActivityDetails(actor, entityName, title, changes) {
+  const label = entityLabelFa(entityName);
+  if (changes.length === 1 && changes[0].field === "status") {
+    return `${actor} وضعیت ${label} «${title}» را از «${changes[0].from}» به «${changes[0].to}» تغییر داد`;
+  }
+  const fieldNames = changes.map((c) => c.label).join("، ");
+  return `${actor} ${label} «${title}» را ویرایش کرد: ${fieldNames}`;
+}
+
+const ALLOWED_UPLOAD_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+]);
+
+function normalizeUploadMime(rawMime) {
+  return String(rawMime || "").split(";")[0].trim().toLowerCase();
+}
+
+function matchesFileSignature(mime, data) {
+  if (!Buffer.isBuffer(data) || data.length === 0) return false;
+  if (mime === "image/jpeg") {
+    return data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+  }
+  if (mime === "image/png") {
+    return (
+      data.length >= 8 &&
+      data[0] === 0x89 &&
+      data[1] === 0x50 &&
+      data[2] === 0x4e &&
+      data[3] === 0x47 &&
+      data[4] === 0x0d &&
+      data[5] === 0x0a &&
+      data[6] === 0x1a &&
+      data[7] === 0x0a
+    );
+  }
+  if (mime === "image/webp") {
+    return (
+      data.length >= 12 &&
+      data.subarray(0, 4).toString("ascii") === "RIFF" &&
+      data.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  if (mime === "application/pdf") {
+    return data.length >= 5 && data.subarray(0, 5).toString("ascii") === "%PDF-";
+  }
+  return false;
+}
+
 // --------------------------------------------------------- vault encryption
 const VAULT_ENC_PREFIX = "enc:v1:";
 const VAULT_HKDF_SALT = Buffer.from("flowsee-studio-vault-salt-v1", "utf8");
@@ -901,7 +1200,7 @@ export async function handleRequest(req, res) {
         entity_type: entityName,
         entity_id: recordId,
         entity_title: rec.title || rec.name || "مورد",
-        details: `${u.full_name || u.email} ${entityName} "${rec.title || rec.name || recordId}" را بازگردانی کرد`,
+        details: `${u.full_name || u.email} ${entityLabelFa(entityName)} «${rec.title || rec.name || recordId}» را بازگردانی کرد`,
         created_date: new Date().toISOString(),
       });
       saveDb();
@@ -1073,7 +1372,7 @@ export async function handleRequest(req, res) {
           entity_type: entityName,
           entity_id: rec.id,
           entity_title: rec.title || rec.name || rec.body?.slice(0, 50) || "مورد",
-          details: `${u.full_name || u.email} ${entityName} "${rec.title || rec.name || rec.id}" را ایجاد کرد`,
+          details: `${u.full_name || u.email} ${entityLabelFa(entityName)} «${rec.title || rec.name || rec.id}» را ایجاد کرد`,
           created_date: now,
         });
 
@@ -1176,8 +1475,15 @@ export async function handleRequest(req, res) {
         }
 
         // Preserve existing vault secret when value is omitted; always encrypt at rest.
+        const hasNextVaultValue = vaultEntity && rest.value !== undefined;
+        let rawPrevVaultValue;
+        let rawNextVaultValue;
         if (vaultEntity) {
           delete rest.has_value;
+          if (hasNextVaultValue) {
+            rawPrevVaultValue = revealVaultRecord(rec).value;
+            rawNextVaultValue = rest.value === null ? "" : rest.value;
+          }
           if (rest.value === undefined) {
             if (hasStoredVaultValue(rec) && !isEncryptedVaultValue(rec.value)) {
               rec.value = encryptVaultValue(rec.value);
@@ -1196,10 +1502,12 @@ export async function handleRequest(req, res) {
             ))
           : null;
 
-        // Track what changed for activity log
-        const oldValues = {};
-        Object.keys(rest).forEach(key => {
-          if (rec[key] !== rest[key]) oldValues[key] = rec[key];
+        // Compute deep normalized field diff before mutating rec.
+        const changes = computeEntityDiff(entityName, rec, rest, {
+          vaultEntity,
+          rawPrevVaultValue,
+          rawNextVaultValue,
+          hasNextVaultValue,
         });
 
         const nowIso = new Date().toISOString();
@@ -1215,20 +1523,26 @@ export async function handleRequest(req, res) {
           emitTaskAssignmentNotifications(rec, u, addedAssigneeIds, nowIso);
         }
 
-        // Log activity
-        const logStore = db.entities["ActivityLog"] ||= [];
-        const action = oldValues.status ? "status_change" : Object.keys(oldValues).length > 0 ? "update" : "update";
-        logStore.push({
-          id: randomId("log"),
-          user_id: u.id,
-          user_name: u.full_name || u.email,
-          action: action,
-          entity_type: entityName,
-          entity_id: rec.id,
-          entity_title: rec.title || rec.name || "مورد",
-          details: `${u.full_name || u.email} ${entityName} "${rec.title || rec.name || rec.id}" را ${action === "status_change" ? "تغییر وضعیت داد" : "ویرایش کرد"}`,
-          created_date: nowIso,
-        });
+        // Log structured activity only when meaningful fields actually changed.
+        if (changes.length > 0) {
+          const logStore = db.entities["ActivityLog"] ||= [];
+          const hasStatusChange = changes.some((c) => c.field === "status");
+          const action = hasStatusChange ? "status_change" : "update";
+          const actor = u.full_name || u.email;
+          const title = rec.title || rec.name || rec.id;
+          logStore.push({
+            id: randomId("log"),
+            user_id: u.id,
+            user_name: actor,
+            action,
+            entity_type: entityName,
+            entity_id: rec.id,
+            entity_title: rec.title || rec.name || "مورد",
+            details: formatUpdateActivityDetails(actor, entityName, title, changes),
+            changes,
+            created_date: nowIso,
+          });
+        }
 
         saveDb();
         return sendJson(res, 200, sanitize(rec));
@@ -1272,7 +1586,7 @@ export async function handleRequest(req, res) {
           entity_type: entityName,
           entity_id: recordId,
           entity_title: deleted.title || deleted.name || "مورد",
-          details: `${u.full_name || u.email} ${entityName} "${deleted.title || deleted.name || recordId}" را حذف کرد`,
+          details: `${u.full_name || u.email} ${entityLabelFa(entityName)} «${deleted.title || deleted.name || recordId}» را حذف کرد`,
           created_date: nowIso,
         });
 
@@ -1569,8 +1883,15 @@ export async function handleRequest(req, res) {
       const filePart = parts.find((p) => p.data && p.data.length > 0) || parts[0];
       if (!filePart) return error(res, 400, "No file provided");
       if (filePart.data.length > 3 * 1024 * 1024)
-        return error(res, 413, "File too large (max 3 MB for a profile image)");
-      const dataUrl = `data:${filePart.contentType};base64,${filePart.data.toString("base64")}`;
+        return error(res, 413, "File too large (max 3 MB)");
+      const declaredMime = normalizeUploadMime(filePart.contentType);
+      if (!ALLOWED_UPLOAD_MIMES.has(declaredMime)) {
+        return error(res, 400, "Unsupported file type. Allowed: JPEG, PNG, WebP, PDF");
+      }
+      if (!matchesFileSignature(declaredMime, filePart.data)) {
+        return error(res, 400, "File content does not match declared file type");
+      }
+      const dataUrl = `data:${declaredMime};base64,${filePart.data.toString("base64")}`;
       return sendJson(res, 200, { file_url: dataUrl });
     }
 

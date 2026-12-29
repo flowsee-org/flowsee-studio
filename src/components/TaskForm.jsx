@@ -13,6 +13,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { fetchAllTags, persistNewTag, subscribeToTags, getCachedTags } from "@/lib/tags";
 import { normalizeSubtasks } from "@/lib/subtasks";
+import {
+  buildTaskProjectFields,
+  getTaskProjectIds,
+  projectIdSetsEqual,
+  resolveProjectNames,
+} from "@/lib/taskProjects";
 
 const statusOptions = [
   { value: "todo", label: "در انتظار", Icon: Circle },
@@ -48,6 +54,7 @@ function getInitialForm(editTask) {
   if (editTask) {
     return {
       ...editTask,
+      project_ids: getTaskProjectIds(editTask),
       tags: Array.isArray(editTask.tags) ? editTask.tags : [],
       subtasks: normalizeSubtasks(editTask.subtasks),
     };
@@ -60,6 +67,7 @@ function getInitialForm(editTask) {
         return {
           ...blankTaskForm(),
           ...parsed,
+          project_ids: getTaskProjectIds(parsed),
           tags: Array.isArray(parsed.tags) ? parsed.tags : [],
           subtasks: normalizeSubtasks(parsed.subtasks),
         };
@@ -145,7 +153,7 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
     f.subtasks?.length ||
     (f.time_spent || 0) > 0 ||
     f.due_date ||
-    f.project_id ||
+    getTaskProjectIds(f).length > 0 ||
     f.status !== "todo" ||
     f.priority !== "medium"
   );
@@ -189,13 +197,13 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
       const t = initialTaskRef.current || {};
       const f = formRef.current;
       const isDirty = (
-        f.title !== t.title ||
-        f.description !== (t.description || "") ||
-        f.project_id !== (t.project_id || "") ||
+        (f.title || "") !== (t.title || "") ||
+        (f.description || "") !== (t.description || "") ||
+        !projectIdSetsEqual(getTaskProjectIds(f), getTaskProjectIds(t)) ||
         f.status !== t.status ||
         f.priority !== t.priority ||
-        f.due_date !== (t.due_date || "") ||
-        f.time_spent !== (t.time_spent || 0) ||
+        (f.due_date || "") !== (t.due_date || "") ||
+        Number(f.time_spent || 0) !== Number(t.time_spent || 0) ||
         JSON.stringify(f.assignees || []) !== JSON.stringify(t.assignees || []) ||
         JSON.stringify(f.tags || []) !== JSON.stringify(t.tags || []) ||
         JSON.stringify(f.subtasks || []) !== JSON.stringify(t.subtasks || [])
@@ -203,8 +211,9 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
       if (isDirty && f.title?.trim() && !saving) {
         setSaving(true);
         try {
-          const proj = [...projects, ...createdProjects].find((p) => String(p.id) === String(f.project_id));
-          const data = { ...f, project_name: proj?.name || f.project_name || "" };
+          const allProjects = [...projects, ...createdProjects];
+          const projectFields = buildTaskProjectFields(getTaskProjectIds(f), allProjects, f.project_name);
+          const data = { ...f, ...projectFields };
           await studio.entities.Task.update(editTask.id, data);
           toast({ title: "تغییرات تسک ذخیره شد" });
           onSaved?.();
@@ -285,10 +294,14 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
       const remainingSubtasks = normalizeSubtasks(currentForm.subtasks).filter((_, i) => i !== index);
 
       // 1. Create the new main task
+      const projectFields = buildTaskProjectFields(
+        getTaskProjectIds(currentForm),
+        availableProjects,
+        currentForm.project_name
+      );
       const newTaskData = {
         title: subtaskTitle,
-        project_id: currentForm.project_id || "",
-        project_name: currentForm.project_name || "",
+        ...projectFields,
         priority: currentForm.priority || "medium",
         status: "todo",
         assignees: Array.isArray(currentForm.assignees) ? [...currentForm.assignees] : [],
@@ -309,8 +322,7 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
         if (initialTaskRef.current) {
           initialTaskRef.current.subtasks = remainingSubtasks;
         }
-        const proj = availableProjects.find((p) => String(p.id) === String(updatedForm.project_id));
-        const data = { ...updatedForm, project_name: proj?.name || updatedForm.project_name || "" };
+        const data = { ...updatedForm, ...projectFields };
         await studio.entities.Task.update(editTask.id, data);
       }
 
@@ -359,8 +371,12 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
       });
       const created = { ...project, name: project?.name || name };
       if (!created.id) throw new Error("شناسه پروژه از سرویس دریافت نشد.");
+      const nextProjects = [...projects, ...createdProjects, created];
       setCreatedProjects((current) => [...current, created]);
-      setForm((current) => ({ ...current, project_id: created.id, project_name: created.name }));
+      setForm((current) => {
+        const nextIds = [...new Set([...getTaskProjectIds(current), String(created.id)])];
+        return { ...current, ...buildTaskProjectFields(nextIds, nextProjects, current.project_name) };
+      });
       setProjectInput("");
       setPropertyOpen("project", false);
       toast({ title: "پروژه ساخته شد" });
@@ -375,9 +391,9 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
     if (!form.title) return;
     setSaving(true);
     try {
-      const proj = [...projects, ...createdProjects].find((p) => String(p.id) === String(form.project_id));
-      const taskFields = { ...form };
-      const data = { ...taskFields, project_name: proj?.name || form.project_name || "" };
+      const allProjects = [...projects, ...createdProjects];
+      const projectFields = buildTaskProjectFields(getTaskProjectIds(form), allProjects, form.project_name);
+      const data = { ...form, ...projectFields };
       if (editTask?.id) {
         await studio.entities.Task.update(editTask.id, data);
       } else {
@@ -409,8 +425,23 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
 
   const selectedAssignees = form.assignees || [];
   const availableProjects = [...projects, ...createdProjects];
-  const selectedProject = availableProjects.find((project) => String(project.id) === String(form.project_id));
-  const selectedProjectIds = Array.isArray(form.project_ids) ? form.project_ids : (form.project_id ? [form.project_id] : []);
+  const selectedProjectIds = getTaskProjectIds(form);
+  const selectedProjectChips = selectedProjectIds
+    .map((id) => {
+      const proj = availableProjects.find((p) => String(p.id) === String(id));
+      return proj ? { id: String(proj.id), name: proj.name } : null;
+    })
+    .filter(Boolean);
+  const selectedProjectNames = selectedProjectChips.length > 0
+    ? selectedProjectChips.map((p) => p.name)
+    : resolveProjectNames(selectedProjectIds, availableProjects, form.project_name);
+  const removeProjectById = (projectId) => {
+    const target = String(projectId);
+    setForm((current) => {
+      const updated = getTaskProjectIds(current).filter((id) => id !== target);
+      return { ...current, ...buildTaskProjectFields(updated, availableProjects) };
+    });
+  };
   const selectedStatus = statusOptions.find((option) => option.value === form.status) || statusOptions[0];
   const selectedPriority = priorityOptions.find((option) => option.value === form.priority) || priorityOptions[1];
   const normalizedEmployees = [...new Map(
@@ -454,7 +485,16 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
           <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
             <FolderKanban className="h-4 w-4 shrink-0" />
             <span id="task-form-title" className="truncate font-medium text-foreground">{editTask?.id ? "ویرایش تسک" : "تسک جدید"}</span>
-            {selectedProject && <><span aria-hidden="true">›</span><span className="max-w-40 truncate">{selectedProject.name}</span></>}
+            {selectedProjectNames.length > 0 && (
+              <>
+                <span aria-hidden="true">›</span>
+                <span className="max-w-52 truncate" title={selectedProjectNames.join("، ")}>
+                  {selectedProjectNames.length === 1
+                    ? selectedProjectNames[0]
+                    : `${selectedProjectNames[0]} و ${selectedProjectNames.length - 1} پروژه دیگر`}
+                </span>
+              </>
+            )}
           </div>
           <Button type="button" variant="ghost" size="icon" onClick={close} aria-label="بستن پنجره"><X className="h-4 w-4" /></Button>
         </header>
@@ -475,7 +515,32 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
             <textarea dir="rtl" aria-label="توضیحات تسک" value={form.description || ""} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={8} placeholder="توضیحات را بنویسید…" className="min-h-52 w-full resize-y rounded-xl border border-border bg-background px-4 py-3 text-sm leading-7 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/30 text-right" />
           </div>
 
-          {selectedTags.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{selectedTags.map((tag) => <span key={tag} className="inline-flex items-center gap-1 rounded-md bg-primary-subtle px-2 py-1 text-xs text-primary-subtle-foreground">{tag}<button type="button" onClick={() => toggleTag(tag)} aria-label={`حذف برچسب ${tag}`} className="rounded-sm hover:text-destructive"><X className="h-3 w-3" /></button></span>)}</div>}
+          {(selectedProjectChips.length > 0 || selectedTags.length > 0) && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {selectedProjectChips.map((proj) => (
+                <span key={`proj-${proj.id}`} className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                  <FolderKanban className="h-3 w-3 shrink-0" />
+                  <span className="max-w-40 truncate">{proj.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeProjectById(proj.id)}
+                    aria-label={`حذف پروژه ${proj.name}`}
+                    className="rounded-sm hover:text-destructive"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+              {selectedTags.map((tag) => (
+                <span key={tag} className="inline-flex items-center gap-1 rounded-md bg-primary-subtle px-2 py-1 text-xs text-primary-subtle-foreground">
+                  {tag}
+                  <button type="button" onClick={() => toggleTag(tag)} aria-label={`حذف برچسب ${tag}`} className="rounded-sm hover:text-destructive">
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <div className="mt-6 border-t border-border pt-4">
             <div className="flex flex-wrap items-center gap-2">
               <PropertyChip open={openProperty === "status"} onOpenChange={(open) => setPropertyOpen("status", open)} icon={selectedStatus.Icon} label="وضعیت" value={selectedStatus.label}>
@@ -510,7 +575,8 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
                     {availableProjects
                       .filter((p) => !projectInput || p.name.toLocaleLowerCase("fa-IR").includes(projectInput.toLocaleLowerCase("fa-IR")))
                       .map((project) => {
-                        const checked = selectedProjectIds.includes(project.id);
+                        const projectIdStr = String(project.id);
+                        const checked = selectedProjectIds.includes(projectIdStr);
                         return (
                           <label
                             key={project.id}
@@ -521,21 +587,16 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
                               type="checkbox"
                               checked={checked}
                               onChange={() => {
-                                const current = form.project_ids || [];
-                                const updated = current.includes(project.id)
-                                  ? current.filter((id) => id !== project.id)
-                                  : [...current, project.id];
-                                const first = updated[0] || "";
-                                const projNames = updated.map((id) => {
-                                  const p = availableProjects.find((pp) => String(pp.id) === String(id));
-                                  return p ? p.name : "";
-                                }).filter(Boolean);
-                                setForm((current) => ({
-                                  ...current,
-                                  project_ids: updated,
-                                  project_id: first,
-                                  project_name: projNames.join("، "),
-                                }));
+                                setForm((current) => {
+                                  const existing = getTaskProjectIds(current);
+                                  const updated = existing.includes(projectIdStr)
+                                    ? existing.filter((id) => id !== projectIdStr)
+                                    : [...existing, projectIdStr];
+                                  return {
+                                    ...current,
+                                    ...buildTaskProjectFields(updated, availableProjects),
+                                  };
+                                });
                               }}
                               className="w-3.5 h-3.5 accent-primary cursor-pointer shrink-0"
                             />
