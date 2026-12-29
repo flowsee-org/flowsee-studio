@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { studio } from "@/api/studioClient";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { BarChart3, Calendar, FileText, TrendingUp, TrendingDown, Trash2 } from "lucide-react";
+import { BarChart3, Calendar, FileText, TrendingUp, TrendingDown, Trash2 } from "chatcn-icons";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import { buildWeeklyFinancialData } from "@/lib/reportData";
 import { jsPDF } from "jspdf";

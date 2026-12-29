@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { studio } from "@/api/studioClient";
-import { CheckCircle2, Circle, AlertTriangle, UserPlus, BookOpen, Shield, Calendar, FileText, Settings } from "lucide-react";
+import { CheckCircle2, Circle, AlertTriangle, UserPlus, BookOpen, Shield, Calendar, FileText, Settings } from "chatcn-icons";
 import { toast } from "@/components/ui/use-toast";
 import { getOnboardingCompletedItems } from "@/lib/onboarding-progress";
 import { formatPersianNumber as faNum } from "@/lib/number-format";

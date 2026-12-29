@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { studio } from "@/api/studioClient";
-import { Plus, Trash2, X, BarChart3, PieChart as PieChartIcon, Upload, Lock, FileText, Filter, Pencil, ChevronDown, Paperclip, Eye } from "lucide-react";
+import { Plus, Trash2, X, BarChart3, PieChart as PieChartIcon, Upload, Lock, FileText, Filter, Pencil, ChevronDown, Paperclip, Eye } from "chatcn-icons";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import SalarySlip from "@/components/SalarySlip";

@@ -1,7 +1,7 @@
 import RichTextField from "@/components/RichTextField";
 import { uploadEditorImage, uploadEditorFile } from "@/lib/editor-image";
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, FileImage, Loader2, Plus, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
+import { ExternalLink, FileImage, Loader2, Plus, RefreshCw, Save, Trash2, Upload, X } from "chatcn-icons";
 import { useAuth } from "@/lib/AuthContext";
 import { canAccessModule } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";

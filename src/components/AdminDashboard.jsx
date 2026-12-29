@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { studio } from "@/api/studioClient";
-import { TrendingUp, TrendingDown, Wallet, ListTodo, FileText, ArrowUpRight, ArrowDownRight, ArrowLeft, Minus, Filter, ChevronLeft, ChevronRight, Users, CalendarDays } from "lucide-react";
+import { TrendingUp, TrendingDown, Wallet, ListTodo, FileText, ArrowUpRight, ArrowDownRight, ArrowLeft, Minus, Filter, ChevronLeft, ChevronRight, Users, CalendarDays } from "chatcn-icons";
 import TodayTasks from "@/components/TodayTasks";
 import MeetingReminders from "@/components/MeetingReminders";
 import PersianDatePicker, { getPersianDate } from "@/components/PersianDatePicker";

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
 import { getPersianDate } from "@/components/PersianDatePicker";
-import { CheckCircle, Clock, Calendar, ArrowLeft, ArrowDownUp } from "lucide-react";
+import { CheckCircle, Clock, Calendar, ArrowLeft, ArrowDownUp } from "chatcn-icons";
 import { Link } from "react-router-dom";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
 

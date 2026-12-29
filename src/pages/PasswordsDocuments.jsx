@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { Plus, Trash2, Key, FileText, X, Eye, EyeOff, Tag, Pencil, ClipboardCopy, History, RefreshCw } from "lucide-react";
+import { Plus, Trash2, Key, FileText, X, Eye, EyeOff, Tag, Pencil, ClipboardCopy, History, RefreshCw } from "chatcn-icons";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { toast } from "@/components/ui/use-toast";
 import { formatPersianNumber as faNum } from "@/lib/number-format";

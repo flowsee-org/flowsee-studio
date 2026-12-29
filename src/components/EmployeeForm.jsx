@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, UserPlus, AlertCircle } from "lucide-react";
+import { X, UserPlus, AlertCircle } from "chatcn-icons";
 import { studio } from "@/api/studioClient";
 import { inviteUser } from "@/lib/invite";
 import { toast } from "@/components/ui/use-toast";

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { X, Plus, Pencil, Trash2, FileText, CheckCircle, Building2 } from "lucide-react";
+import { X, Plus, Pencil, Trash2, FileText, CheckCircle, Building2 } from "chatcn-icons";
 import TaskTemplateModal from "@/components/TaskTemplateModal";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
 

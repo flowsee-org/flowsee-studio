@@ -19,7 +19,7 @@ import {
   X,
   Clock,
   DollarSign,
-} from "lucide-react";
+} from "chatcn-icons";
 
 function formatClock(totalSeconds) {
   const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));

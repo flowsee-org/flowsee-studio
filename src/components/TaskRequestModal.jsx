@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { X, Send, AlertCircle } from "lucide-react";
+import { X, Send, AlertCircle } from "chatcn-icons";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import { loadTeamMembers } from "@/lib/teamMembers";
 import { toast } from "@/components/ui/use-toast";

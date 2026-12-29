@@ -4,7 +4,7 @@ import { studio } from "@/api/studioClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Lock, Loader2, AlertTriangle } from "lucide-react";
+import { Lock, Loader2, AlertTriangle } from "chatcn-icons";
 import AuthLayout from "@/components/AuthLayout";
 
 export default function ResetPassword() {

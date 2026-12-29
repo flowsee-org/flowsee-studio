@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";
-import { Plus, User, Mail, Phone, Search, Users, ShieldCheck, Upload, FolderOpen, Network, UserMinus, IdCard } from "lucide-react";
+import { Plus, User, Mail, Phone, Search, Users, ShieldCheck, Upload, FolderOpen, Network, UserMinus, IdCard } from "chatcn-icons";
 import { roleLabel, roleColor } from "@/lib/roles";
 import EmployeeForm from "@/components/EmployeeForm";
 import EmployeeProfile, { availabilityColor, availabilityLabel } from "@/components/EmployeeProfile";
@@ -194,7 +194,7 @@ export default function Employees() {
           await studio.entities.Task.update(t.id, { assignees: next });
         }
       }
-      const res = await fetch(`/api/apps/${(await import("@/api/studioClient")).appId}/entities/User/${offboardFor.id}/deactivate`, {
+      const res = await fetch(`/api/apps/${studio.appId}/entities/User/${offboardFor.id}/deactivate`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
