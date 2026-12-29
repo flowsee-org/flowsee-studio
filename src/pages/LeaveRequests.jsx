@@ -205,9 +205,9 @@ export default function LeaveRequests() {
         </div>
         <button
           onClick={() => { resetForm(); setShowModal(true); }}
-          className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 hover:opacity-90 transition-opacity"
+          className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap flex items-center gap-2 hover:bg-primary/90 transition-colors"
         >
-          <Plus className="w-5 h-5" /> درخواست مرخصی
+          <Plus className="w-5 h-5 shrink-0" /> درخواست مرخصی
         </button>
       </div>
 
@@ -236,13 +236,13 @@ export default function LeaveRequests() {
                           {leaveTypeLabels[r.leave_type] || leaveTypeLabels.vacation}
                         </span>
                         <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5" />
+                          <Calendar className="w-3.5 h-3.5 shrink-0" />
                           {r.start_date} تا {r.end_date}
                         </span>
                       </div>
                     </div>
                   </div>
-                  <span className={`text-xs px-3 py-1 rounded-full shrink-0 ${statusColors[r.status] || statusColors.pending}`}>
+                  <span className={`text-xs px-3 py-1 rounded-full shrink-0 whitespace-nowrap ${statusColors[r.status] || statusColors.pending}`}>
                     {statusLabels[r.status] || statusLabels.pending}
                   </span>
                 </div>
@@ -250,16 +250,16 @@ export default function LeaveRequests() {
                 {r.reason && (
                   <div className="mb-3 p-3 bg-accent/50 rounded-lg">
                     <p className="text-xs font-medium text-muted-foreground mb-1">دلیل:</p>
-                    <p className="text-sm whitespace-pre-wrap">{r.reason}</p>
+                    <p className="text-sm whitespace-pre-wrap break-words">{r.reason}</p>
                   </div>
                 )}
 
                 {r.reviewer_notes && r.status === "rejected" && (
                   <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg">
                     <p className="text-xs font-medium text-red-700 mb-1 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5" /> دلیل رد:
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" /> دلیل رد:
                     </p>
-                    <p className="text-sm text-red-600 whitespace-pre-wrap">{r.reviewer_notes}</p>
+                    <p className="text-sm text-red-600 whitespace-pre-wrap break-words">{r.reviewer_notes}</p>
                   </div>
                 )}
 
@@ -269,32 +269,32 @@ export default function LeaveRequests() {
                     <>
                       <button
                         onClick={() => handleApprove(r.id)}
-                        className="text-xs bg-green-50 text-green-600 px-3 py-1.5 rounded-lg font-medium hover:bg-green-100 flex items-center gap-1"
+                        className="text-xs bg-green-50 text-green-600 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-green-100 flex items-center gap-1"
                       >
-                        <Check className="w-3.5 h-3.5" /> تایید
+                        <Check className="w-3.5 h-3.5 shrink-0" /> تایید
                       </button>
                       <button
                         onClick={() => handleReject(r.id)}
-                        className="text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-medium hover:bg-red-100 flex items-center gap-1"
+                        className="text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap hover:bg-red-100 flex items-center gap-1"
                       >
-                        <X className="w-3.5 h-3.5" /> رد
+                        <X className="w-3.5 h-3.5 shrink-0" /> رد
                       </button>
                     </>
                   )}
                   {isAdmin ? (
                     <button
                       onClick={() => handleDelete(r)}
-                      className="text-xs text-muted-foreground hover:text-red-500 px-3 py-1.5 rounded-lg flex items-center gap-1 mr-auto"
+                      className="text-xs text-muted-foreground hover:text-destructive px-3 py-1.5 rounded-lg whitespace-nowrap flex items-center gap-1 ms-auto"
                     >
-                      <Trash2 className="w-3.5 h-3.5" /> حذف
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" /> حذف
                     </button>
                   ) : (
                     isOwner && isPending && (
                       <button
                         onClick={() => handleDelete(r)}
-                        className="text-xs text-muted-foreground hover:text-red-500 px-3 py-1.5 rounded-lg flex items-center gap-1 mr-auto"
+                        className="text-xs text-muted-foreground hover:text-destructive px-3 py-1.5 rounded-lg whitespace-nowrap flex items-center gap-1 ms-auto"
                       >
-                        <Trash2 className="w-3.5 h-3.5" /> حذف
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" /> حذف
                       </button>
                     )
                   )}

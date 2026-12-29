@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { Camera, Save, Mail, Phone, User, CheckCircle, AlertTriangle, Send, Loader2 } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import { imageFileToDataUrl } from "@/lib/image-file";
+import { roleLabel } from "@/lib/roles";
 
 export default function Profile() {
   const { user, checkUserAuth } = useAuth();
@@ -108,7 +109,9 @@ export default function Profile() {
           </div>
           <div className="min-w-0">
             <p className="font-bold text-lg truncate">{fullName || "بدون نام"}</p>
-            <p className="text-sm text-muted-foreground truncate">{user?.email}</p>
+            <span className="mt-1 inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+              {roleLabel(user?.role)}
+            </span>
           </div>
         </div>
 

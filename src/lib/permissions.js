@@ -14,6 +14,8 @@ export const MODULES = [
   { id: "blog-content", label: "مقالات بلاگ", path: "/blog-content", adminOnly: true },
   { id: "passwords", label: "رموز عبور", path: "/passwords", adminOnly: false },
   { id: "documents", label: "اسناد", path: "/documents", adminOnly: false },
+  { id: "library", label: "کتابخانه", path: "/library", adminOnly: false },
+  { id: "time-tracker", label: "تایم‌ترکر", path: "/time-tracker", adminOnly: false },
 ];
 
 // ماژول‌هایی که برای کاربران جدید (نقش user) به‌صورت پیش‌فرض فعال نیستند.

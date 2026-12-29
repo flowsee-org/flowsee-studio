@@ -323,34 +323,34 @@ export default function Accounting() {
           <h1 className="text-2xl font-bold">حسابداری</h1>
           <p className="text-muted-foreground mt-1">ثبت و مدیریت درآمدها، هزینه‌ها و حقوق؛ تحلیل‌ها در بخش گزارش‌ها</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowCsvImport(true)}
-            className="border border-input rounded-xl px-4 py-2.5 text-sm bg-card hover:border-primary/40 hover:text-primary flex items-center gap-2"
+            className="border border-input rounded-xl px-4 py-2.5 text-sm whitespace-nowrap bg-card hover:border-primary/40 hover:text-primary flex items-center gap-2"
           >
-            <Upload className="w-4 h-4" /> ورود CSV
+            <Upload className="w-4 h-4 shrink-0" /> ورود CSV
           </button>
           <button
             onClick={() => setShowCharts(!showCharts)}
             aria-label={showCharts ? "مخفی کردن نمودار" : "نمایش نمودار"}
             title={showCharts ? "مخفی کردن نمودار" : "نمایش نمودار"}
-            className={`inline-flex items-center justify-center gap-2 border border-input rounded-xl p-2.5 sm:px-4 text-sm bg-card hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary/30 ${showCharts ? "border-primary bg-primary/5" : ""}`}
+            className={`inline-flex items-center justify-center gap-2 border border-input rounded-xl p-2.5 sm:px-4 text-sm whitespace-nowrap bg-card hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary/30 ${showCharts ? "border-primary bg-primary/5" : ""}`}
           >
-            <BarChart3 className="w-5 h-5" /><span className="hidden sm:inline">{showCharts ? "مخفی نمودار" : "نمایش نمودار"}</span>
+            <BarChart3 className="w-5 h-5 shrink-0" /><span className="hidden sm:inline">{showCharts ? "مخفی نمودار" : "نمایش نمودار"}</span>
           </button>
           <button
             onClick={() => setShowForm(true)}
-            className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 hover:opacity-90 transition-opacity"
+            className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap flex items-center gap-2 hover:bg-primary/90 transition-colors"
           >
-            <Plus className="w-5 h-5" /> ثبت جدید
+            <Plus className="w-5 h-5 shrink-0" /> ثبت جدید
           </button>
         </div>
       </div>
 
       {/* Date Range & Lock Period */}
       <div className="bg-card border border-border rounded-xl p-3 sm:p-4 space-y-3">
-        <button type="button" onClick={() => setShowDateFilters((shown) => !shown)} aria-expanded={showDateFilters} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:bg-accent">
-          <Filter className="w-4 h-4" /> بازه زمانی <ChevronDown className={`w-4 h-4 transition-transform ${showDateFilters ? "rotate-180" : ""}`} />
+        <button type="button" onClick={() => setShowDateFilters((shown) => !shown)} aria-expanded={showDateFilters} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm whitespace-nowrap hover:bg-accent">
+          <Filter className="w-4 h-4 shrink-0" /> بازه زمانی <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${showDateFilters ? "rotate-180" : ""}`} />
         </button>
         {showDateFilters && <>
         <div className="flex flex-wrap items-center gap-3">

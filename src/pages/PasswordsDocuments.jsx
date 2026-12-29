@@ -321,7 +321,7 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                             type="button"
                             onClick={(e) => { e.stopPropagation(); copyValue(item.username || "", "نام کاربری", item, "username"); }}
                             disabled={!item.username}
-                            className="p-1 text-muted-foreground hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="p-1 text-muted-foreground hover:text-primary disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed rounded"
                             title="کپی نام کاربری"
                           >
                             <ClipboardCopy className="w-3 h-3" />
@@ -362,7 +362,7 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                         <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="p-3">{item.url ? item.url : <span className="text-muted-foreground">—</span>}</td>
+                    <td className="p-3 break-all max-w-[200px]">{item.url ? item.url : <span className="text-muted-foreground">—</span>}</td>
                     <td className="p-3"><div className="flex gap-1 justify-center">
                       <button
                         type="button"

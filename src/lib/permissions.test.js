@@ -19,7 +19,7 @@ test("superadmin accesses every module", () => {
 });
 
 test("staff default access excludes admin and superadmin modules and is deny-by-default", () => {
-  const allowed = ["dashboard", "meetings", "tasks", "projects", "leave-requests"];
+  const allowed = ["dashboard", "meetings", "tasks", "projects", "leave-requests", "library", "time-tracker"];
   for (const mod of MODULES) {
     assert.equal(canAccessModule(staff, mod.id), allowed.includes(mod.id), mod.id);
   }
@@ -84,5 +84,5 @@ test("grantable modules never include superadmin-only or role-only modules and c
   const limitedAdmin = { role: "admin", module_access: ["dashboard", "tasks"] };
   const adminGrantable = getGrantableModules(limitedAdmin).map((m) => m.id);
   assert.deepEqual(adminGrantable.sort(), ["dashboard", "tasks"]);
-  assert.deepEqual(getGrantableModules(staff).map((m) => m.id).sort(), ["dashboard", "leave-requests", "meetings", "projects", "tasks"]);
+  assert.deepEqual(getGrantableModules(staff).map((m) => m.id).sort(), ["dashboard", "leave-requests", "library", "meetings", "projects", "tasks", "time-tracker"]);
 });
