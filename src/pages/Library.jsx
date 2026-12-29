@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
   RotateCcw,
-} from "chatcn-icons";
+} from "chatcn-icons/duotone";
 
 const EMPTY_FORM = () => ({
   book_title: "",

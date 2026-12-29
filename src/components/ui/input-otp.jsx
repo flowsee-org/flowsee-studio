@@ -1,6 +1,6 @@
 import * as React from "react"
 import { OTPInput, OTPInputContext } from "input-otp"
-import { Minus } from "chatcn-icons"
+import { Minus } from "chatcn-icons/duotone"
 
 import { cn } from "@/lib/utils"
 

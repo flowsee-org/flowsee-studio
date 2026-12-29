@@ -1,6 +1,6 @@
 import * as React from "react"
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu"
-import { Check, ChevronRight, Circle } from "chatcn-icons"
+import { Check, ChevronRight, Circle } from "chatcn-icons/duotone"
 
 import { cn } from "@/lib/utils"
 

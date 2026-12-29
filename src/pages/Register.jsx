@@ -4,7 +4,7 @@ import { studio } from "@/api/studioClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UserPlus, Mail, Lock, Loader2, Eye, EyeOff } from "chatcn-icons";
+import { UserPlus, Mail, Lock, Loader2, Eye, EyeOff } from "chatcn-icons/duotone";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import AuthLayout from "@/components/AuthLayout";
 import { toast } from "@/components/ui/use-toast";

@@ -1,6 +1,6 @@
 import * as React from "react"
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group"
-import { Circle } from "chatcn-icons"
+import { Circle } from "chatcn-icons/duotone"
 
 import { cn } from "@/lib/utils"
 

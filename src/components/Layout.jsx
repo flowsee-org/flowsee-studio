@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
-import { ChevronDown, LayoutDashboard, Wallet, BarChart3, Calendar, Users, FolderKanban, ListTodo, Menu, Shield, LogOut, UserCircle, Sun, Moon, CalendarDays, Settings, AlertTriangle, X, RefreshCw, Send, Inbox, PanelRightClose, PanelRightOpen, BriefcaseBusiness, FileText, Key, Globe, BookOpen, Timer } from "chatcn-icons";
+import { ChevronDown, LayoutDashboard, Wallet, BarChart3, Calendar, Users, FolderKanban, ListTodo, Menu, Shield, LogOut, UserCircle, Sun, Moon, CalendarDays, Settings, AlertTriangle, X, RefreshCw, Send, Inbox, PanelRightClose, PanelRightOpen, BriefcaseBusiness, FileText, Key, Globe, BookOpen, Timer } from "chatcn-icons/duotone";
 import { roleLabel } from "@/lib/roles";
 import NotificationCenter from "@/components/NotificationCenter";
 import { toast } from "@/components/ui/use-toast";
@@ -132,27 +132,28 @@ function NavigationGroup({ group, items, pathname, expanded, onToggle, collapsed
       </button>
       <div id={`nav-${id}`} hidden={!expanded} className="ms-3 space-y-1 border-s border-border ps-2">
         {items.map((item) => (
-          <NavigationItem key={item.to} item={item} onNavigate={onNavigate} />
+          <NavigationItem key={item.to} item={item} pathname={pathname} onNavigate={onNavigate} />
         ))}
       </div>
     </div>
   );
 }
 
-function NavigationItem({ item, collapsed = false, onNavigate }) {
+function NavigationItem({ item, pathname, collapsed = false, onNavigate }) {
+  const isActive = item.end
+    ? pathname === item.to
+    : pathname === item.to || pathname.startsWith(item.to + "/");
   const link = (
     <NavLink
       to={item.to}
       end={item.end}
       onClick={onNavigate}
       aria-label={collapsed ? item.label : undefined}
-      className={({ isActive }) =>
-        `flex items-center rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
-          collapsed
-            ? "mx-auto h-11 w-11 justify-center px-0"
-            : "gap-3 px-4 py-3"
-        } ${isActive ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-accent"}`
-      }
+      className={`flex items-center rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
+        collapsed
+          ? "h-11 w-11 shrink-0 justify-center px-0"
+          : "w-full gap-3 px-4 py-3"
+      } ${isActive ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-accent"}`}
     >
       <item.icon className="h-5 w-5 shrink-0" />
       {!collapsed && <span>{item.label}</span>}
@@ -300,7 +301,7 @@ export default function Layout() {
 
           <nav
             className={`flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin ${
-              isCollapsed ? "p-2 space-y-2" : "p-4 space-y-1"
+              isCollapsed ? "flex flex-col items-center px-2 py-3 space-y-2" : "p-4 space-y-1"
             }`}
           >
             {navItems
@@ -309,6 +310,7 @@ export default function Layout() {
                 <NavigationItem
                   key={item.to}
                   item={item}
+                  pathname={pathname}
                   collapsed={isCollapsed}
                   onNavigate={() => setOpen(false)}
                 />
@@ -332,12 +334,16 @@ export default function Layout() {
             })}
           </nav>
 
-          <div className={`shrink-0 border-t border-border ${isCollapsed ? "p-2 space-y-2" : "p-4 space-y-2"}`}>
+          <div
+            className={`shrink-0 border-t border-border ${
+              isCollapsed ? "flex flex-col items-center px-2 py-3 space-y-2" : "p-4 space-y-2"
+            }`}
+          >
             {isCollapsed ? (
               <>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary cursor-default">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary cursor-default">
                       {userInitial}
                     </div>
                   </TooltipTrigger>
@@ -354,13 +360,11 @@ export default function Layout() {
                       to="/profile"
                       onClick={() => setOpen(false)}
                       aria-label="پروفایل"
-                      className={({ isActive }) =>
-                        `mx-auto flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
-                          isActive
-                            ? "bg-primary/10 text-primary"
-                            : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                        }`
-                      }
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                        pathname === "/profile" || pathname.startsWith("/profile/")
+                          ? "bg-primary/10 text-primary"
+                          : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
                     >
                       <UserCircle className="h-5 w-5 shrink-0" />
                     </NavLink>
@@ -375,7 +379,7 @@ export default function Layout() {
                       type="button"
                       onClick={handleLogout}
                       aria-label="خروج"
-                      className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                     >
                       <LogOut className="h-5 w-5 shrink-0" />
                     </button>

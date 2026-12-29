@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { studio } from "@/api/studioClient";
-import { X, UserMinus } from "chatcn-icons";
+import { X, UserMinus } from "chatcn-icons/duotone";
 import { loadTeamMembers } from "@/lib/teamMembers";
 import { useAuth } from "@/lib/AuthContext";
 import PersianDatePicker from "@/components/PersianDatePicker";

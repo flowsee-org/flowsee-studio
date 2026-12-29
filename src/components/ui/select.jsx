@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import * as SelectPrimitive from "@radix-ui/react-select"
-import { Check, ChevronDown, ChevronUp } from "chatcn-icons"
+import { Check, ChevronDown, ChevronUp } from "chatcn-icons/duotone"
 
 import { cn } from "@/lib/utils"
 

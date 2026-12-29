@@ -1,4 +1,4 @@
-import { ChevronDown } from "chatcn-icons";
+import { ChevronDown } from "chatcn-icons/duotone";
 
 /** A compact RTL select following HeroUI's clear, aligned trigger styling. */
 export default function SelectControl({ className = "", wrapperClassName = "", children, ...props }) {

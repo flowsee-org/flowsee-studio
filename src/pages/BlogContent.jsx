@@ -1,7 +1,7 @@
 import RichTextField from "@/components/RichTextField";
 import { uploadEditorImage } from "@/lib/editor-image";
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, FileText, Loader2, Plus, RefreshCw, Save, Trash2, Upload, X } from "chatcn-icons";
+import { ExternalLink, FileText, Loader2, Plus, RefreshCw, Save, Trash2, Upload, X } from "chatcn-icons/duotone";
 import { useAuth } from "@/lib/AuthContext";
 import { canAccessModule } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";

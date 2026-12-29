@@ -1,6 +1,6 @@
 "use client"
 
-import { GripVertical } from "chatcn-icons"
+import { GripVertical } from "chatcn-icons/duotone"
 import * as ResizablePrimitive from "react-resizable-panels"
 
 import { cn } from "@/lib/utils"

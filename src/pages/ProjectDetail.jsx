@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { studio } from "@/api/studioClient";
-import { ArrowRight, Users, ListTodo, FolderKanban, UserCircle, Flag, File, MessageSquare, DollarSign, CheckSquare, TrendingUp, TrendingDown, Paperclip } from "chatcn-icons";
+import { ArrowRight, Users, ListTodo, FolderKanban, UserCircle, Flag, File, MessageSquare, DollarSign, CheckSquare, TrendingUp, TrendingDown, Paperclip } from "chatcn-icons/duotone";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
 import TaskDetail from "@/components/TaskDetail";
 import ReceiptPreviewModal from "@/components/ReceiptPreviewModal";

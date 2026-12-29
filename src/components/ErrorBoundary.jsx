@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw } from 'chatcn-icons';
+import { AlertTriangle, RefreshCw } from 'chatcn-icons/duotone';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, MessageSquare, Calendar, ClipboardList, DollarSign, User } from 'chatcn-icons';
+import { Bell, Check, MessageSquare, Calendar, ClipboardList, DollarSign, User } from 'chatcn-icons/duotone';
 import { useNotifications } from '@/lib/NotificationContext';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 

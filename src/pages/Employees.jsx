@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";
-import { Plus, User, Mail, Phone, Search, Users, ShieldCheck, Upload, FolderOpen, Network, UserMinus, IdCard } from "chatcn-icons";
+import { Plus, User, Mail, Phone, Search, Users, ShieldCheck, Upload, FolderOpen, Network, UserMinus, IdCard } from "chatcn-icons/duotone";
 import { roleLabel, roleColor } from "@/lib/roles";
 import EmployeeForm from "@/components/EmployeeForm";
 import EmployeeProfile, { availabilityColor, availabilityLabel } from "@/components/EmployeeProfile";

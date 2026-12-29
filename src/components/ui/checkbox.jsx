@@ -1,6 +1,6 @@
 import * as React from "react"
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox"
-import { Check } from "chatcn-icons"
+import { Check } from "chatcn-icons/duotone"
 
 import { cn } from "@/lib/utils"
 
