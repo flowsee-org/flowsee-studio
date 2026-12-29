@@ -9,6 +9,7 @@ import { loadTeamMembers } from "@/lib/teamMembers";
 import { useAuth } from "@/lib/AuthContext";
 import { toast } from "@/components/ui/use-toast";
 import { formatPersianNumber as faNum, formatPersianDigits } from "@/lib/number-format";
+import { taskBelongsToProject } from "@/lib/taskProjects";
 
 const statusLabels = { active: "فعال", completed: "تکمیل شده", paused: "متوقف شده" };
 const statusColors = { active: "bg-green-100 text-green-700", completed: "bg-blue-100 text-blue-700", paused: "bg-amber-100 text-amber-700" };
@@ -23,7 +24,7 @@ const viewOptions = [
 ];
 
 function ProjectCard({ project, tasks, onOpen, onEdit, onDelete, onArchive, onStatus, onPriority }) {
-  const projectTasks = tasks.filter((task) => task.project_id === project.id);
+  const projectTasks = tasks.filter((task) => taskBelongsToProject(task, project.id));
   const doneCount = projectTasks.filter((task) => task.status === "done").length;
   const progress = projectTasks.length ? Math.round((doneCount / projectTasks.length) * 100) : 0;
   const stop = (event) => event.stopPropagation();
@@ -186,7 +187,7 @@ export default function Projects() {
           : layoutMode === "table" ? <div className="overflow-x-auto rounded-2xl border border-border bg-card"><table className="w-full text-right text-sm"><thead className="bg-accent/40 text-muted-foreground"><tr>
             {[["name", "نام پروژه"], ["status", "وضعیت"], ["manager", "مدیر پروژه"], ["start_date", "تاریخ شروع"], ["end_date", "تاریخ پایان"], ["priority", "اولویت"], ["created_date", "تاریخ ایجاد"]].map(([field, label]) => <th key={field} className="p-3 font-medium"><button onClick={() => toggleTableSort(field)} className="inline-flex items-center gap-1">{label}<ArrowDownUp className="h-3.5 w-3.5" /></button></th>)}<th className="p-3 font-medium">پیشرفت</th><th className="p-3 font-medium">عملیات</th>
           </tr></thead><tbody className="divide-y divide-border">{sortedProjects.map((project) => {
-            const related = tasks.filter((task) => task.project_id === project.id); const done = related.filter((task) => task.status === "done").length; const progress = related.length ? Math.round(done / related.length * 100) : 0;
+            const related = tasks.filter((task) => taskBelongsToProject(task, project.id)); const done = related.filter((task) => task.status === "done").length; const progress = related.length ? Math.round(done / related.length * 100) : 0;
             return <tr key={project.id} className="hover:bg-accent/20"><td className="p-3"><button onClick={() => navigate(`/projects/${project.id}`)} className="text-right font-semibold hover:text-primary">{project.name}</button></td><td className="p-3"><SelectControl aria-label={`وضعیت ${project.name}`} value={project.status || "active"} onChange={(event) => updateProject(project, { status: event.target.value }, "وضعیت پروژه تغییر کرد")} className="h-8">{statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</SelectControl></td><td className="p-3">{project.manager || "—"}</td><td className="p-3">{formatPersianDigits(project.start_date || "—")}</td><td className="p-3">{formatPersianDigits(project.end_date || "—")}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${priorityColors[project.priority || "medium"]}`}>{priorityLabels[project.priority || "medium"]}</span></td><td className="p-3">{project.created_date ? new Date(project.created_date).toLocaleDateString("fa-IR") : "—"}</td><td className="min-w-36 p-3"><div className="flex items-center gap-2"><div className="h-2 flex-1 overflow-hidden rounded-full bg-accent"><div className="h-full bg-primary" style={{ width: `${progress}%` }} /></div><span>{faNum(progress)}٪</span></div></td><td className="p-3"><div className="flex gap-1"><button onClick={() => openEdit(project)} aria-label="ویرایش پروژه" className="rounded-lg p-1.5 hover:bg-primary/10"><Pencil className="h-4 w-4" /></button><button onClick={() => updateProject(project, { archived: !project.archived }, project.archived ? "پروژه از بایگانی خارج شد" : "پروژه بایگانی شد")} aria-label="بایگانی پروژه" className="rounded-lg p-1.5 hover:bg-amber-100"><Archive className="h-4 w-4" /></button><button onClick={() => setDeleteTarget(project)} aria-label="حذف پروژه" className="rounded-lg p-1.5 text-red-600 hover:bg-red-100"><Trash2 className="h-4 w-4" /></button></div></td></tr>;
           })}</tbody></table></div>
           : <div className="space-y-3">{[...sortedProjects].sort((a, b) => (a.start_date || "9999").localeCompare(b.start_date || "9999")).map((project) => {
@@ -198,7 +199,7 @@ export default function Projects() {
             const pEnd = project.end_date ? Number(project.end_date.replaceAll("/", "")) : pStart;
             const left = high > low ? Math.max(0, Math.min(100, (pStart - low) / (high - low) * 100)) : 0;
             const width = high > low ? Math.max(4, Math.min(100 - left, (pEnd - pStart) / (high - low) * 100)) : 6;
-            const related = tasks.filter((task) => task.project_id === project.id); const done = related.filter((task) => task.status === "done").length; const progress = related.length ? Math.round(done / related.length * 100) : 0;
+            const related = tasks.filter((task) => taskBelongsToProject(task, project.id)); const done = related.filter((task) => task.status === "done").length; const progress = related.length ? Math.round(done / related.length * 100) : 0;
             return <div key={project.id} onClick={() => navigate(`/projects/${project.id}`)} className="cursor-pointer rounded-2xl border border-border bg-card p-4 hover:shadow-sm"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold">{project.name}</span><span className="text-xs text-muted-foreground">{formatPersianDigits(start)} ← {formatPersianDigits(end)}</span></div><div className="relative mt-4 h-3 rounded-full bg-accent"><div className="absolute top-0 h-3 rounded-full" style={{ right: `${left}%`, width: `${width}%`, backgroundColor: project.color || "#FE5400" }} /><div className="absolute top-0 h-3 rounded-full bg-green-600/70" style={{ right: `${left}%`, width: `${width * progress / 100}%` }} /></div><div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{project.manager || "بدون مدیر"} · {priorityLabels[project.priority || "medium"]}</span><span>{faNum(progress)}٪ تکمیل تسک‌ها</span></div></div>;
           })}</div>}
 

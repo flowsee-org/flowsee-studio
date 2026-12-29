@@ -1,16 +1,18 @@
 import { useEffect, useState, useMemo } from "react";
 import { studio } from "@/api/studioClient";
-import { Plus, Trash2, X, BarChart3, PieChart as PieChartIcon, Upload, Lock, FileText, Filter, Pencil, ChevronDown } from "lucide-react";
+import { Plus, Trash2, X, BarChart3, PieChart as PieChartIcon, Upload, Lock, FileText, Filter, Pencil, ChevronDown, Paperclip, Eye } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import SalarySlip from "@/components/SalarySlip";
+import ReceiptPreviewModal from "@/components/ReceiptPreviewModal";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";
 import { getPersianDate } from "@/components/PersianDatePicker";
 import { toast } from "@/components/ui/use-toast";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
 import { accountingRecordKey, parseAccountingCsv } from "@/lib/accounting-csv";
+import { MAX_RECEIPT_BYTES, RECEIPT_ACCEPT_ATTR, isAllowedReceiptMime } from "@/lib/receipts";
 
-function ExpenseRow({ expense, isLocked, onDelete, onEdit }) {
+function ExpenseRow({ expense, isLocked, onDelete, onEdit, onViewReceipt }) {
   return (
     <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 hover:bg-accent/30 transition-colors ${isLocked ? "opacity-60 bg-muted/30" : ""}`}>
       <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -22,8 +24,19 @@ function ExpenseRow({ expense, isLocked, onDelete, onEdit }) {
           <p className="text-xs text-muted-foreground mt-0.5">{expense.date}{expense.category ? ` • ${expense.category}` : ""}{expense.project_name ? ` • ${expense.project_name}` : ""}</p>
         </div>
       </div>
-      <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
+      <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 flex-wrap">
         <p className="font-bold text-sm text-red-600">−{faNum(expense.amount)}</p>
+        {expense.receipt_url && (
+          <button
+            type="button"
+            onClick={() => onViewReceipt?.({ url: expense.receipt_url, title: expense.title || "رسید هزینه" })}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-foreground border border-border rounded-lg hover:bg-accent"
+            title="مشاهده رسید"
+          >
+            <Paperclip className="w-3.5 h-3.5" />
+            <span>رسید</span>
+          </button>
+        )}
         {!isLocked && (
           <>
             <button onClick={onEdit} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-primary border border-primary/20 rounded-lg hover:bg-primary/5" title="ویرایش هزینه"><Pencil className="w-4 h-4" /><span>ویرایش</span></button>
@@ -150,6 +163,7 @@ export default function Accounting() {
   const [showLockModal, setShowLockModal] = useState(false);
   const [lockMonth, setLockMonth] = useState("");
   const [salarySlip, setSalarySlip] = useState(null);
+  const [previewReceipt, setPreviewReceipt] = useState(null);
   const [expandedMonths, setExpandedMonths] = useState({});
 
   const loadAll = async ({ silent = false } = {}) => {
@@ -471,12 +485,12 @@ export default function Accounting() {
           <div className="divide-y divide-border">
             {tab === "expense" && groupedRecords(filteredExpenses).map((group) => (
               <MonthAccordion key={group.key} group={group} expanded={expandedMonths[group.key] ?? (group.key === getPersianDate(0).slice(0, 7))} onToggle={() => setExpandedMonths((state) => ({ ...state, [group.key]: !(state[group.key] ?? (group.key === getPersianDate(0).slice(0, 7))) }))}>
-                {group.items.map((expense) => <ExpenseRow key={expense.id} expense={expense} isLocked={isLocked(expense.date)} onDelete={() => handleDelete("expense", expense.id)} onEdit={() => openEdit("expense", expense)} />)}
+                {group.items.map((expense) => <ExpenseRow key={expense.id} expense={expense} isLocked={isLocked(expense.date)} onDelete={() => handleDelete("expense", expense.id)} onEdit={() => openEdit("expense", expense)} onViewReceipt={setPreviewReceipt} />)}
               </MonthAccordion>
             ))}
             {tab === "income" && groupedRecords(filteredIncomes).map((group) => (
               <MonthAccordion key={group.key} group={group} expanded={expandedMonths[group.key] ?? (group.key === getPersianDate(0).slice(0, 7))} onToggle={() => setExpandedMonths((state) => ({ ...state, [group.key]: !(state[group.key] ?? (group.key === getPersianDate(0).slice(0, 7))) }))}>
-                {group.items.map((income) => <Row key={income.id} title={income.title} sub={income.date || income.description} amount={income.amount} positive isLocked={isLocked(income.date)} onDelete={() => handleDelete("income", income.id)} onEdit={() => openEdit("income", income)} />)}
+                {group.items.map((income) => <Row key={income.id} title={income.title} sub={income.date || income.description} amount={income.amount} positive isLocked={isLocked(income.date)} receiptUrl={income.receipt_url} onViewReceipt={setPreviewReceipt} onDelete={() => handleDelete("income", income.id)} onEdit={() => openEdit("income", income)} />)}
               </MonthAccordion>
             ))}
             {tab === "salary" && filteredSalaries.map((s) => (
@@ -546,6 +560,14 @@ export default function Accounting() {
 
       {salarySlip && (
         <SalarySlip salary={salarySlip} onClose={() => setSalarySlip(null)} />
+      )}
+
+      {previewReceipt && (
+        <ReceiptPreviewModal
+          receiptUrl={previewReceipt.url}
+          title={previewReceipt.title}
+          onClose={() => setPreviewReceipt(null)}
+        />
       )}
     </div>
   );
@@ -745,7 +767,7 @@ async function readCsvFile(file) {
 }
 
 
-function Row({ title, sub, amount, category, positive, isLocked, onDelete, onEdit }) {
+function Row({ title, sub, amount, category, positive, isLocked, receiptUrl, onViewReceipt, onDelete, onEdit }) {
   return (
     <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 hover:bg-accent/30 transition-colors ${isLocked ? "opacity-60 bg-muted/30" : ""}`}>
       <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -754,8 +776,19 @@ function Row({ title, sub, amount, category, positive, isLocked, onDelete, onEdi
           <p className="text-xs text-muted-foreground">{sub}{category ? ` • ${category}` : ""}</p>
         </div>
       </div>
-      <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
+      <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 flex-wrap">
         <p className={`font-bold text-sm ${positive ? "text-green-600" : "text-red-600"}`}>{positive ? "+" : "−"}{faNum(amount)}</p>
+        {receiptUrl && (
+          <button
+            type="button"
+            onClick={() => onViewReceipt?.({ url: receiptUrl, title: title || "رسید درآمد" })}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-foreground border border-border rounded-lg hover:bg-accent"
+            title="مشاهده رسید"
+          >
+            <Paperclip className="w-3.5 h-3.5" />
+            <span>رسید</span>
+          </button>
+        )}
         {!isLocked && <>
           <button onClick={onEdit} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-primary border border-primary/20 rounded-lg hover:bg-primary/5" title="ویرایش درآمد"><Pencil className="w-4 h-4" /><span>ویرایش</span></button>
           <button onClick={onDelete} className="p-2 text-muted-foreground hover:text-red-500 hover:bg-destructive/10 rounded-lg transition-colors" title="حذف"><Trash2 className="w-4 h-4" /></button>
@@ -831,6 +864,7 @@ function FormModal({ tab, initial, isDateLocked, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [previewReceiptOpen, setPreviewReceiptOpen] = useState(false);
 
   const expenseTitleLabel = form.category === "حقوق" ? "شرح حقوق" : form.category === "اینترنت" ? "سرویس یا بازهٔ پرداخت" : form.category === "تجهیزات" ? "نام کالا یا خدمت" : form.category === "پذیرایی" ? "شرح خرید" : "شرح هزینه";
   const contextualFields = form.category === "اینترنت" || form.category === "آب/برق/گاز" ? [
@@ -918,15 +952,39 @@ function FormModal({ tab, initial, isDateLocked, onClose, onSaved }) {
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    if (file.size > MAX_RECEIPT_BYTES) {
+      toast({
+        title: "حجم فایل بیش از حد مجاز است",
+        description: "حداکثر حجم مجاز برای رسید ۳ مگابایت است.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (file.type && !isAllowedReceiptMime(file.type)) {
+      toast({
+        title: "فرمت فایل پشتیبانی نمی‌شود",
+        description: "لطفاً فقط تصویر JPEG، PNG، WebP یا فایل PDF آپلود کنید.",
+        variant: "destructive",
+      });
+      return;
+    }
     setUploading(true);
     try {
       const { file_url } = await studio.integrations.Core.UploadFile({ file });
-      setForm({ ...form, receipt_url: file_url });
+      setForm((current) => ({ ...current, receipt_url: file_url }));
+      toast({ title: "رسید با موفقیت آپلود شد" });
     } catch (err) {
       console.error("Upload failed", err);
+      toast({
+        title: "آپلود رسید ناموفق بود",
+        description: err?.message || "لطفاً فایل را بررسی کرده و دوباره تلاش کنید.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
   };
 
   return (
@@ -977,17 +1035,33 @@ function FormModal({ tab, initial, isDateLocked, onClose, onSaved }) {
           {saveError && (
             <p role="alert" className="text-sm text-destructive">{saveError}</p>
           )}
-          {tab === "expense" && (
+          {(tab === "expense" || tab === "income") && (
             <div>
-              <label className="text-sm font-medium block mb-1.5">رسید (اختیاری)</label>
-              <div className="flex items-center gap-2">
-                <label className="flex-1 border border-dashed border-input rounded-xl px-4 py-2.5 text-sm text-muted-foreground cursor-pointer hover:bg-accent/30 flex items-center gap-2">
-                  <Upload className="w-4 h-4" />
-                  {uploading ? "در حال آپلود..." : form.receipt_url ? "فایل آپلود شده ✓" : "آپلود رسید"}
-                  <input type="file" accept="image/*,.pdf" className="hidden" onChange={handleFileUpload} disabled={uploading} />
+              <label className="text-sm font-medium block mb-1.5">رسید (اختیاری — تصویر یا PDF، حداکثر ۳ مگابایت)</label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex-1 min-w-[160px] border border-dashed border-input rounded-xl px-4 py-2.5 text-sm text-muted-foreground cursor-pointer hover:bg-accent/30 flex items-center gap-2">
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{uploading ? "در حال آپلود..." : form.receipt_url ? "فایل آپلود شده ✓" : "آپلود رسید"}</span>
+                  <input type="file" accept={RECEIPT_ACCEPT_ATTR} className="hidden" onChange={handleFileUpload} disabled={uploading} />
                 </label>
                 {form.receipt_url && (
-                  <button onClick={() => setForm({ ...form, receipt_url: "" })} className="text-xs text-red-500 hover:underline">حذف</button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewReceiptOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>مشاهده</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((current) => ({ ...current, receipt_url: "" }))}
+                      className="rounded-xl px-2 py-2 text-xs text-destructive hover:bg-destructive/10"
+                    >
+                      حذف
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -1001,6 +1075,13 @@ function FormModal({ tab, initial, isDateLocked, onClose, onSaved }) {
           {saving ? "در حال ذخیره..." : initial ? "ذخیره تغییرات" : "ثبت"}
         </button>
       </div>
+      {previewReceiptOpen && form.receipt_url && (
+        <ReceiptPreviewModal
+          receiptUrl={form.receipt_url}
+          title={form.title || (tab === "income" ? "رسید درآمد" : "رسید هزینه")}
+          onClose={() => setPreviewReceiptOpen(false)}
+        />
+      )}
     </div>
   );
 }

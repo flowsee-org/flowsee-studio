@@ -14,13 +14,13 @@ const actionIcons = {
 };
 
 const entityIcons = {
-  Task: { icon: FolderKanban, color: 'text-blue-500' },
-  Project: { icon: Shield, color: 'text-purple-500' },
-  Meeting: { icon: Calendar, color: 'text-emerald-500' },
-  Expense: { icon: DollarSign, color: 'text-amber-500' },
-  Income: { icon: DollarSign, color: 'text-green-500' },
-  Comment: { icon: MessageSquare, color: 'text-cyan-500' },
-  User: { icon: User, color: 'text-indigo-500' },
+  Task: { icon: FolderKanban, color: 'text-blue-500', label: 'تسک' },
+  Project: { icon: Shield, color: 'text-purple-500', label: 'پروژه' },
+  Meeting: { icon: Calendar, color: 'text-emerald-500', label: 'جلسه' },
+  Expense: { icon: DollarSign, color: 'text-amber-500', label: 'هزینه' },
+  Income: { icon: DollarSign, color: 'text-green-500', label: 'درآمد' },
+  Comment: { icon: MessageSquare, color: 'text-cyan-500', label: 'نظر' },
+  User: { icon: User, color: 'text-indigo-500', label: 'کاربر' },
 };
 
 const getTimeAgo = (dateString) => {
@@ -94,12 +94,13 @@ export default function ActivityFeed({ limit = 20 }) {
         ) : (
           activities.map((a) => {
             const actionInfo = actionIcons[a.action] || { icon: Clock, color: 'text-slate-500', bg: 'bg-slate-100', label: a.action };
-            const entityInfo = entityIcons[a.entity_type] || { icon: Clock, color: 'text-slate-500' };
+            const entityInfo = entityIcons[a.entity_type] || { icon: Clock, color: 'text-slate-500', label: a.entity_type };
             const EntityIcon = entityInfo.icon;
             const ActionIcon = actionInfo.icon;
+            const changes = Array.isArray(a.changes) ? a.changes : [];
 
             return (
-              <div key={a.id} className="flex items-center gap-3 p-3 rounded-xl bg-accent/50 hover:bg-accent/100 transition-colors">
+              <div key={a.id} className="flex items-start gap-3 p-3 rounded-xl bg-accent/50 hover:bg-accent/100 transition-colors">
                 <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${actionInfo.bg}`}>
                   <ActionIcon className={`w-4 h-4 ${actionInfo.color}`} />
                 </div>
@@ -107,10 +108,34 @@ export default function ActivityFeed({ limit = 20 }) {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${actionInfo.bg}`}>{actionInfo.label}</span>
                     {EntityIcon && <EntityIcon className={`w-3.5 h-3.5 ${entityInfo.color}`} />}
-                    <span className="text-xs text-muted-foreground">{a.entity_type}</span>
+                    <span className="text-xs text-muted-foreground">{entityInfo.label || a.entity_type}</span>
                   </div>
-                  <p className="font-medium text-sm mt-1 truncate">{a.entity_title || a.details || 'مورد نامشخص'}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                  <p className="font-medium text-sm mt-1 break-words">
+                    {a.details || a.entity_title || 'مورد نامشخص'}
+                  </p>
+                  {changes.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {changes.slice(0, 4).map((change, idx) => (
+                        <span
+                          key={`${change.field || idx}-${idx}`}
+                          className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-muted-foreground"
+                        >
+                          <span className="font-medium text-foreground">{change.label || change.field}:</span>
+                          {change.redacted ? (
+                            <span className="text-muted-foreground">به‌روزرسانی شد</span>
+                          ) : (
+                            <span className="truncate max-w-44">
+                              {change.from || 'خالی'} ← {change.to || 'خالی'}
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                      {changes.length > 4 && (
+                        <span className="text-xs text-muted-foreground">+{faNum(changes.length - 4)} تغییر دیگر</span>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground mt-1">
                     <span className="font-medium">{a.user_name}</span> • {getTimeAgo(a.created_date)}
                   </p>
                 </div>

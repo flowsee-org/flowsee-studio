@@ -14,6 +14,7 @@ import SelectControl from "@/components/ui/SelectControl";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
 import { fetchAllTags, subscribeToTags, getCachedTags } from "@/lib/tags";
 import { getSubtaskStats } from "@/lib/subtasks";
+import { getTaskProjectIds, resolveProjectNames, taskBelongsToProject } from "@/lib/taskProjects";
 
 const columns = [
   { id: "todo", title: "در انتظار", color: "bg-slate-100" },
@@ -118,10 +119,8 @@ function matchesCustomFilters(task, { projectFilter, employeeFilter, tagFilter, 
   if (projectFilter) {
     const projId = String(projectFilter);
     const matchesProj =
-      String(task.project_id ?? "") === projId ||
-      String(task.project?.id ?? "") === projId ||
-      String(task.project_name ?? "") === projId ||
-      (Array.isArray(task.project_ids) && task.project_ids.includes(projId));
+      taskBelongsToProject(task, projId) ||
+      String(task.project_name ?? "") === projId;
     if (!matchesProj) return false;
   }
 
@@ -911,9 +910,32 @@ export default function Tasks() {
                                   {t.priority && (
                                     <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${priorityColors[t.priority]}`}>{priorityLabels[t.priority]}</span>
                                   )}
-                                  {t.project_name && (
-                                    <span className="text-xs bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full truncate max-w-[80px]">{t.project_name}</span>
-                                  )}
+                                  {(() => {
+                                    const projectNames = resolveProjectNames(getTaskProjectIds(t), projects, t.project_name);
+                                    if (projectNames.length === 0) return null;
+                                    const fullTitle = projectNames.join("، ");
+                                    return (
+                                      <>
+                                        {projectNames.slice(0, 2).map((pName) => (
+                                          <span
+                                            key={pName}
+                                            title={fullTitle}
+                                            className="text-xs bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full truncate max-w-[120px]"
+                                          >
+                                            {pName}
+                                          </span>
+                                        ))}
+                                        {projectNames.length > 2 && (
+                                          <span
+                                            title={fullTitle}
+                                            className="text-xs bg-primary/10 text-primary border border-primary/20 px-1.5 py-0.5 rounded-full shrink-0"
+                                          >
+                                            +{faNum(projectNames.length - 2)}
+                                          </span>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
                                   {t.due_date && (
                                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                                       <Clock className="w-3 h-3" /> {t.due_date}
