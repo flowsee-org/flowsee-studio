@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { studio } from "@/api/studioClient";
-import { CalendarDays, Check, CheckCircle2, Circle, CircleDot, Clock3, Flag, FolderKanban, ListChecks, MoreHorizontal, Plus, Repeat2, Tag, UserRound, X, RotateCcw } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, Circle, CircleDot, Clock3, Flag, FolderKanban, ListChecks, MoreHorizontal, Plus, Repeat2, Tag, UserRound, X, RotateCcw } from "chatcn-icons";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import { loadTeamMembers, filterAssignees } from "@/lib/teamMembers";
 import { useAuth } from "@/lib/AuthContext";

@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
   RotateCcw,
-} from "lucide-react";
+} from "chatcn-icons";
 
 const EMPTY_FORM = () => ({
   book_title: "",

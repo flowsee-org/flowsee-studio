@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "chatcn-icons";
 
 /** A compact RTL select following HeroUI's clear, aligned trigger styling. */
 export default function SelectControl({ className = "", wrapperClassName = "", children, ...props }) {

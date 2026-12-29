@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { studio } from '@/api/studioClient';
-import { Clock, User, Plus, CheckCircle, MessageSquare, Calendar, DollarSign, FolderKanban, Shield, ArrowUpRight } from 'lucide-react';
+import { Clock, User, Plus, CheckCircle, MessageSquare, Calendar, DollarSign, FolderKanban, Shield, ArrowUpRight } from 'chatcn-icons';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 
 const actionIcons = {

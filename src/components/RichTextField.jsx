@@ -5,7 +5,7 @@ import Image from "@tiptap/extension-image";
 import TextAlign from "@tiptap/extension-text-align";
 import Placeholder from "@tiptap/extension-placeholder";
 import { TableKit } from "@tiptap/extension-table";
-import { Bold, Italic, Underline, Strikethrough, List, ListOrdered, Quote, Undo2, Redo2, Link, Unlink, ImagePlus, Table2, AlignRight, AlignCenter, AlignLeft, AlignJustify, FileText, Maximize2, Minimize2, Code2 } from "lucide-react";
+import { Bold, Italic, Underline, Strikethrough, List, ListOrdered, Quote, Undo2, Redo2, Link, Unlink, ImagePlus, Table2, AlignRight, AlignCenter, AlignLeft, AlignJustify, FileText, Maximize2, Minimize2, Code2 } from "chatcn-icons";
 import { uploadEditorFile } from "@/lib/editor-image";
 import "./rich-text.css";
 

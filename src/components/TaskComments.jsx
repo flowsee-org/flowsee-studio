@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { studio } from '@/api/studioClient';
-import { Send, MessageSquare } from 'lucide-react';
+import { Send, MessageSquare } from 'chatcn-icons';
 import { useAuth } from '@/lib/AuthContext';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 

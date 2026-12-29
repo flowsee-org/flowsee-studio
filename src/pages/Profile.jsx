@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { Camera, Save, Mail, Phone, User, CheckCircle, AlertTriangle, Send, Loader2 } from "lucide-react";
+import { Camera, Save, Mail, Phone, User, CheckCircle, AlertTriangle, Send, Loader2 } from "chatcn-icons";
 import { toast } from "@/components/ui/use-toast";
 import { imageFileToDataUrl } from "@/lib/image-file";
 import { roleLabel } from "@/lib/roles";

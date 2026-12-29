@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { studio } from "@/api/studioClient";
-import { Plus, Trash2, FolderKanban, Pencil, Filter, X, Archive, RotateCcw, Table2, Columns3, GanttChart, ArrowDownUp } from "lucide-react";
+import { Plus, Trash2, FolderKanban, Pencil, Filter, X, Archive, RotateCcw, Table2, Columns3, GanttChart, ArrowDownUp } from "chatcn-icons";
 import ProjectForm from "@/components/ProjectForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import SelectControl from "@/components/ui/SelectControl";

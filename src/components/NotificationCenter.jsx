@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, MessageSquare, Calendar, ClipboardList, DollarSign, User } from 'lucide-react';
+import { Bell, Check, MessageSquare, Calendar, ClipboardList, DollarSign, User } from 'chatcn-icons';
 import { useNotifications } from '@/lib/NotificationContext';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 

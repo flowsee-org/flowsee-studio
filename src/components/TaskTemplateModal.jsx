@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
-import { X, Plus, Trash2 } from "lucide-react";
+import { X, Plus, Trash2 } from "chatcn-icons";
 import { loadTeamMembers } from "@/lib/teamMembers";
 import { useAuth } from "@/lib/AuthContext";
 

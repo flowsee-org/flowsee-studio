@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { X, FileText, AlertTriangle, CheckCircle } from "lucide-react";
+import { X, FileText, AlertTriangle, CheckCircle } from "chatcn-icons";
 
 const faNum = (n) => Number(n || 0).toLocaleString("fa-IR");
 

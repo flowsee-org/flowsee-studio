@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { defaultModuleAccessForRole, defaultModuleSubAccess, getGrantableModules, moduleSections, hasModuleSections } from "@/lib/permissions";
-import { X, User, Calendar, Briefcase, BookOpen, CircleDot, Camera } from "lucide-react";
+import { X, User, Calendar, Briefcase, BookOpen, CircleDot, Camera } from "chatcn-icons";
 import { studio } from "@/api/studioClient";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import { toast } from "@/components/ui/use-toast";
