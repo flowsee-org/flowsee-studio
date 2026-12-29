@@ -533,4 +533,101 @@ test('Phase 1 remediation regressions: Notification spoofing, Comment authz/vali
   assert.equal(reactivateRes.status, 200);
   assert.equal(reactivateRes.data.reactivated, true);
   assert.deepEqual([...reactivateRes.data.user.module_access].sort(), ['dashboard', 'passwords', 'tasks'], 'limited admin reactivation preserves passwords');
+
+  // 6. PUT /entities/Notification/:id cannot reassign user_id or spoof content fields.
+  const ownedNotif = await call(`${base}/entities/Notification`, 'POST', {
+    user_id: staff1User.id,
+    title: 'Original Title',
+    message: 'Original Message',
+    link: '/tasks',
+    type: 'task_assigned',
+  }, owner);
+  assert.equal(ownedNotif.status, 200);
+  const notifId = ownedNotif.data.id;
+
+  const hijackAttempt = await call(`${base}/entities/Notification/${notifId}`, 'PUT', {
+    user_id: ownerLogin.user.id,
+    title: 'phish',
+    message: 'evil',
+    link: 'https://evil.example',
+    type: 'system',
+    read: true,
+  }, staff1);
+  assert.equal(hijackAttempt.status, 200);
+  assert.equal(hijackAttempt.data.user_id, staff1User.id, 'user_id must stay immutable');
+  assert.equal(hijackAttempt.data.title, 'Original Title', 'title must stay immutable');
+  assert.equal(hijackAttempt.data.message, 'Original Message', 'message must stay immutable');
+  assert.equal(hijackAttempt.data.link, '/tasks', 'link must stay immutable');
+  assert.equal(hijackAttempt.data.type, 'task_assigned', 'type must stay immutable');
+  assert.equal(hijackAttempt.data.read, true, 'read flag is updated');
+
+  // Omitting read preserves existing read: true and still ignores spoofed fields.
+  const hijackWithoutRead = await call(`${base}/entities/Notification/${notifId}`, 'PUT', {
+    user_id: ownerLogin.user.id,
+    title: 'phish2',
+  }, staff1);
+  assert.equal(hijackWithoutRead.status, 200);
+  assert.equal(hijackWithoutRead.data.user_id, staff1User.id);
+  assert.equal(hijackWithoutRead.data.title, 'Original Title');
+  assert.equal(hijackWithoutRead.data.read, true, 'omitting read preserves existing read state');
+
+  // Superadmin must not see the attempted hijacked notification, and staff1 keeps the original.
+  const ownerNotifsAfterHijack = await call(`${base}/entities/Notification`, 'GET', undefined, owner);
+  assert.equal(ownerNotifsAfterHijack.status, 200);
+  assert.equal(ownerNotifsAfterHijack.data.some((n) => n.id === notifId || n.title === 'phish' || n.title === 'phish2'), false, 'superadmin does not see hijacked notification');
+  const staff1NotifsAfterHijack = await call(`${base}/entities/Notification`, 'GET', undefined, staff1);
+  assert.equal(staff1NotifsAfterHijack.status, 200);
+  const retained = staff1NotifsAfterHijack.data.find((n) => n.id === notifId);
+  assert.ok(retained, 'staff1 retains their notification');
+  assert.equal(retained.title, 'Original Title');
+  assert.equal(retained.message, 'Original Message');
+  assert.equal(retained.link, '/tasks');
+  assert.equal(retained.read, true);
+
+  // Even superadmin cannot reassign their own notification's user_id via PUT.
+  const ownerSelfNotif = await call(`${base}/entities/Notification`, 'POST', {
+    user_id: ownerLogin.user.id,
+    title: 'Owner Notice',
+    message: 'Internal',
+  }, owner);
+  assert.equal(ownerSelfNotif.status, 200);
+  const ownerReassign = await call(`${base}/entities/Notification/${ownerSelfNotif.data.id}`, 'PUT', {
+    user_id: staff1User.id,
+    read: true,
+  }, owner);
+  assert.equal(ownerReassign.status, 200);
+  assert.equal(ownerReassign.data.user_id, ownerLogin.user.id, 'superadmin cannot reassign notification user_id');
+  assert.equal(ownerReassign.data.read, true);
+
+  // 7. /restore filters out null / non-object entries in Password so GET /:id never throws 500.
+  const malformedPayload = {
+    entities: {
+      Password: [
+        null,
+        'not-an-object',
+        ['array-entry'],
+        { id: 'pw_after_null', title: 'Valid After Null', value: 'plain-after-null', type: 'password' },
+      ],
+    },
+  };
+  const malformedForm = new FormData();
+  malformedForm.append('file', new Blob([JSON.stringify(malformedPayload)], { type: 'application/json' }), 'malformed.json');
+  const malformedRestoreRes = await fetch(origin + `${base}/restore`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner}` },
+    body: malformedForm,
+  });
+  assert.equal(malformedRestoreRes.status, 200);
+
+  const diskAfterMalformed = JSON.parse(readFileSync(join(process.env.STUDIO_DATA_DIR, 'db.json'), 'utf8'));
+  assert.equal(diskAfterMalformed.entities.Password.length, 1, 'null and non-object entries filtered out on restore');
+  assert.equal(diskAfterMalformed.entities.Password[0].id, 'pw_after_null');
+  assert.equal(diskAfterMalformed.entities.Password[0].value.startsWith('enc:v1:'), true);
+
+  const readValidAfterNull = await call(`${base}/entities/Password/pw_after_null`, 'GET', undefined, owner);
+  assert.equal(readValidAfterNull.status, 200);
+  assert.equal(readValidAfterNull.data.value, 'plain-after-null');
+
+  const readMissingAfterNull = await call(`${base}/entities/Password/does-not-exist`, 'GET', undefined, owner);
+  assert.equal(readMissingAfterNull.status, 404, 'missing record returns 404, not 500 TypeError');
 });

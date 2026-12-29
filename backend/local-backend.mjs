@@ -1099,7 +1099,17 @@ export async function handleRequest(req, res) {
         if (entityName === 'Comment' && !manager && rec.created_by_id !== u.id) return error(res, 403, 'Forbidden');
         if (!manager && !isUserEntity && entityName === 'LeaveRequest' && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
         // Never let a document overwrite its own identity or audit fields.
-        const { id: _id, created_date: _cd, created_by_id: _cbi, ...rest } = body;
+        let { id: _id, created_date: _cd, created_by_id: _cbi, ...rest } = body;
+        if (entityName === 'Notification') {
+          if (u.role !== 'superadmin') {
+            rest = { read: rest.read !== undefined ? Boolean(rest.read) : Boolean(rec.read) };
+          } else {
+            // Prevent accidental recipient reassignment or audit spoofing even for superadmin.
+            delete rest.user_id;
+            delete rest.created_by;
+            delete rest.created_by_email;
+          }
+        }
         if (entityName === 'Comment') {
           for (const immutable of ['author_name', 'author_email', 'entity_type', 'entity_id', 'created_by', 'created_by_email']) {
             delete rest[immutable];
@@ -1345,13 +1355,17 @@ export async function handleRequest(req, res) {
       if (!payload) return error(res, 400, 'No backup file');
       const body = JSON.parse(payload.toString('utf8'));
       const restoreEntities = body.entities && typeof body.entities === 'object' && !Array.isArray(body.entities)
-        ? Object.fromEntries(Object.entries(body.entities).filter(([key, value]) => KNOWN_ENTITIES.includes(key) && key !== 'User' && Array.isArray(value)))
+        ? Object.fromEntries(
+            Object.entries(body.entities)
+              .filter(([key, value]) => KNOWN_ENTITIES.includes(key) && key !== 'User' && Array.isArray(value))
+              .map(([key, value]) => [key, value.filter((rec) => rec && typeof rec === 'object' && !Array.isArray(rec))])
+          )
         : null;
       if (restoreEntities && Object.keys(restoreEntities).length > 0) {
         for (const [entityName, records] of Object.entries(restoreEntities)) {
           if (VAULT_ENTITIES.has(entityName)) {
             for (const rec of records) {
-              if (rec && hasStoredVaultValue(rec) && !isEncryptedVaultValue(rec.value)) {
+              if (hasStoredVaultValue(rec) && !isEncryptedVaultValue(rec.value)) {
                 rec.value = encryptVaultValue(rec.value);
               }
             }
