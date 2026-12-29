@@ -86,6 +86,15 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
   const [newTagInput, setNewTagInput] = useState('');
   const [showTagPicker, setShowTagPicker] = useState(false);
   const backdropPointerDown = useRef(false);
+  const descriptionRef = useRef(null);
+
+  useEffect(() => {
+    if (activeTab !== 'details') return;
+    const el = descriptionRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(el.scrollHeight, 160)}px`;
+  }, [activeTab, form?.description]);
 
   const isDirty = () => {
     const t = initialTaskRef.current || {};
@@ -448,7 +457,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
 
         {/* Tabs */}
         <div className="border-b border-border">
-          <nav className="flex -mb-px" aria-label="Tabs">
+          <nav className="flex -mb-px overflow-x-auto" aria-label="Tabs">
             {[
               { id: 'details', label: 'جزئیات', icon: FileText },
               { id: 'comments', label: 'نظرات', icon: MessageSquare, count: task?.comments_count || 0 },
@@ -457,13 +466,13 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                   activeTab === tab.id
                     ? 'border-primary text-primary'
                     : 'border-transparent text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <tab.icon className="w-4 h-4" />
+                <tab.icon className="w-4 h-4 shrink-0" />
                 {tab.label}
                 {tab.count && <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">{faNum(tab.count)}</span>}
               </button>
@@ -472,7 +481,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
         </div>
 
         {/* Content */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
           {activeTab === 'details' && (
             <div className="space-y-4">
               <div>
@@ -488,7 +497,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium block mb-1.5">پروژه(ها)</label>
                   {selectedProjectChips.length > 0 && (
@@ -547,7 +556,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium block mb-1.5">اولویت</label>
                   <select
@@ -727,10 +736,15 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
               <div>
                 <label className="text-sm font-medium block mb-1.5">توضیحات</label>
                 <textarea
+                  ref={descriptionRef}
                   value={form.description || ''}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  rows={8}
-                  className="min-h-52 w-full resize-y rounded-xl border border-input px-4 py-3 text-sm leading-7 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  onChange={(e) => {
+                    setForm({ ...form, description: e.target.value });
+                    e.target.style.height = 'auto';
+                    e.target.style.height = `${Math.max(e.target.scrollHeight, 160)}px`;
+                  }}
+                  rows={6}
+                  className="min-h-40 sm:min-h-52 w-full resize-none overflow-hidden break-words rounded-xl border border-input px-4 py-3 text-sm leading-7 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </div>
             </div>
@@ -796,18 +810,18 @@ export default function TaskDetail({ task, onClose, onSaved, projects = [] }) {
         </div>
 
         {/* Footer actions */}
-        <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-border bg-card p-4">
-          <div className="flex gap-2">
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card p-4">
+          <div className="flex flex-wrap gap-2">
             {task?.archived ? (
-              <button onClick={() => setForm({ ...form, archived: false })} className="text-sm text-primary hover:underline">بازگرداندن از بایگانی</button>
+              <button onClick={() => setForm({ ...form, archived: false })} className="text-sm text-primary hover:underline whitespace-nowrap">بازگرداندن از بایگانی</button>
             ) : (
-              <button onClick={() => setForm({ ...form, archived: true })} className="text-sm text-muted-foreground hover:text-primary">بایگانی</button>
+              <button onClick={() => setForm({ ...form, archived: true })} className="text-sm text-muted-foreground hover:text-primary whitespace-nowrap">بایگانی</button>
             )}
           </div>
           <button
             onClick={handleSave}
             disabled={saving}
-            className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+            className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap hover:bg-primary/90 transition-colors disabled:bg-muted disabled:text-muted-foreground"
           >
             {saving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
           </button>

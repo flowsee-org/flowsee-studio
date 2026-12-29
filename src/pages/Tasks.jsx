@@ -769,21 +769,21 @@ export default function Tasks() {
                 </SelectControl>
                 <button
                   onClick={handleBulkArchive}
-                  className="bg-amber-500 text-white px-3 py-2 rounded-lg text-xs font-medium hover:bg-amber-600 flex items-center gap-1"
+                  className="bg-amber-500 text-white px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap hover:bg-amber-600 flex items-center gap-1"
                 >
-                  <Archive className="w-3.5 h-3.5" /> {showArchived ? "خروج از بایگانی" : "بایگانی"}
+                  <Archive className="w-3.5 h-3.5 shrink-0" /> {showArchived ? "خروج از بایگانی" : "بایگانی"}
                 </button>
                 <button
                   onClick={handleBulkDelete}
-                  className="bg-red-500 text-white px-3 py-2 rounded-lg text-xs font-medium hover:bg-red-600 flex items-center gap-1"
+                  className="bg-red-500 text-white px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap hover:bg-red-600 flex items-center gap-1"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> حذف
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" /> حذف
                 </button>
                 <button
                   onClick={() => setSelectedTasks(new Set())}
-                  className="text-muted-foreground hover:text-foreground px-3 py-2 rounded-lg text-xs flex items-center gap-1"
+                  className="text-muted-foreground hover:text-foreground px-3 py-2 rounded-lg text-xs whitespace-nowrap flex items-center gap-1"
                 >
-                  <X className="w-3.5 h-3.5" /> لغو
+                  <X className="w-3.5 h-3.5 shrink-0" /> لغو
                 </button>
               </div>
             </div>
@@ -791,14 +791,14 @@ export default function Tasks() {
 
           {layoutMode === "board" ? <>
             <div className="mb-2 flex justify-end">
-              <button type="button" onClick={() => { setShowArchiveColumn((value) => !value); if (!showArchiveColumn && isMobileBoard) setMobileBoardColumn("archived"); else if (showArchiveColumn && mobileBoardColumn === "archived") setMobileBoardColumn("todo"); }} aria-expanded={showArchiveColumn} className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors ${showArchiveColumn ? "border-amber-300 bg-amber-50 text-amber-800" : "border-border bg-card text-muted-foreground hover:bg-accent"}`}>
-                <Archive className="h-4 w-4" /> {showArchiveColumn ? "پنهان‌کردن آرشیو" : "نمایش آرشیو"} <span className="rounded-full bg-background/70 px-1.5 text-xs">{faNum(columnTasks.archived.length)}</span>
+              <button type="button" onClick={() => { setShowArchiveColumn((value) => !value); if (!showArchiveColumn && isMobileBoard) setMobileBoardColumn("archived"); else if (showArchiveColumn && mobileBoardColumn === "archived") setMobileBoardColumn("todo"); }} aria-expanded={showArchiveColumn} className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm whitespace-nowrap transition-colors ${showArchiveColumn ? "border-amber-300 bg-amber-50 text-amber-800" : "border-border bg-card text-muted-foreground hover:bg-accent"}`}>
+                <Archive className="h-4 w-4 shrink-0" /> {showArchiveColumn ? "پنهان‌کردن آرشیو" : "نمایش آرشیو"} <span className="rounded-full bg-background/70 px-1.5 text-xs">{faNum(columnTasks.archived.length)}</span>
               </button>
             </div>
             <div className={`grid gap-1.5 rounded-xl border border-border bg-card p-1 md:hidden ${showArchiveColumn ? "grid-cols-4" : "grid-cols-3"}`} role="group" aria-label="انتخاب ستون تسک">
               {availableBoardColumns.map((col) => {
                 const ColumnIcon = col.id === "todo" ? Clock : col.id === "in_progress" ? RotateCcw : col.id === "archived" ? Archive : CheckCircle;
-                return <button key={col.id} onClick={() => setMobileBoardColumn(col.id)} aria-pressed={mobileBoardColumn === col.id} aria-label={`${col.title}، ${faNum(columnTasks[col.id].length)} تسک`} title={col.title} className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-medium transition-colors ${mobileBoardColumn === col.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}><ColumnIcon className="h-4 w-4 shrink-0" /><span className="truncate">{col.title.replace("در ", "")}</span><span className={`rounded-full px-1.5 ${mobileBoardColumn === col.id ? "bg-white/20" : "bg-accent"}`}>{faNum(columnTasks[col.id].length)}</span></button>;
+                return <button key={col.id} onClick={() => setMobileBoardColumn(col.id)} aria-pressed={mobileBoardColumn === col.id} aria-label={`${col.title}، ${faNum(columnTasks[col.id].length)} تسک`} title={col.title} className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${mobileBoardColumn === col.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}><ColumnIcon className="h-4 w-4 shrink-0" /><span className="truncate">{col.title.replace("در ", "")}</span><span className={`rounded-full px-1.5 ${mobileBoardColumn === col.id ? "bg-white/20" : "bg-accent"}`}>{faNum(columnTasks[col.id].length)}</span></button>;
               })}
             </div>
             <DragDropContext onDragEnd={onDragEnd}>
@@ -806,7 +806,7 @@ export default function Tasks() {
               {boardColumns.map((col) => {
                 const colTasks = columnTasks[col.id];
                 return (
-                <Droppable droppableId={col.id} key={col.id}>
+                <Droppable droppableId={col.id} key={col.id} isDropDisabled={isMobileBoard}>
                   {(provided, snapshot) => (
                     <div
                       ref={provided.innerRef}
@@ -825,13 +825,15 @@ export default function Tasks() {
                       </div>
                       <div className="space-y-2 flex-1">
                         {colTasks.map((t, i) => (
-                          <Draggable draggableId={t.id} index={i} key={t.id}>
+                          <Draggable draggableId={t.id} index={i} key={t.id} isDragDisabled={isMobileBoard}>
                             {(prov) => (
                               <div
                                 ref={prov.innerRef}
                                 {...prov.draggableProps}
-                                {...prov.dragHandleProps}
-                                className={`relative bg-card border border-border rounded-xl p-2.5 cursor-grab active:cursor-grabbing hover:shadow-md hover:border-primary/30 transition-all ${
+                                {...(!isMobileBoard ? prov.dragHandleProps : {})}
+                                className={`relative bg-card border border-border rounded-xl p-2.5 ${
+                                  isMobileBoard ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+                                } hover:shadow-md hover:border-primary/30 transition-all ${
                                   selectedTasks.has(t.id) ? "ring-2 ring-primary ring-offset-2" : ""
                                 }`}
                                 onClick={(e) => {
@@ -845,27 +847,35 @@ export default function Tasks() {
                                     handleViewDetail(t);
                                   }
                                 }}
-                                onTouchStart={() => {
-                                  clearLongPressTimer();
-                                  longPressTriggered.current = false;
-                                  setLongPressedTaskId(null);
-                                  longPressTimer.current = window.setTimeout(() => {
-                                    longPressTriggered.current = true;
-                                    setLongPressedTaskId(t.id);
-                                  }, 450);
-                                }}
-                                onTouchEnd={() => {
-                                  clearLongPressTimer();
-                                  if (longPressTriggered.current) {
-                                    longPressTimer.current = window.setTimeout(() => {
-                                      setLongPressedTaskId(null);
-                                      longPressTriggered.current = false;
-                                      longPressTimer.current = null;
-                                    }, 2500);
-                                  }
-                                }}
-                                onTouchMove={() => { clearLongPressTimer(); longPressTriggered.current = false; setLongPressedTaskId(null); }}
-                                onTouchCancel={() => { clearLongPressTimer(); longPressTriggered.current = false; setLongPressedTaskId(null); }}
+                                onTouchStart={
+                                  isMobileBoard
+                                    ? undefined
+                                    : () => {
+                                        clearLongPressTimer();
+                                        longPressTriggered.current = false;
+                                        setLongPressedTaskId(null);
+                                        longPressTimer.current = window.setTimeout(() => {
+                                          longPressTriggered.current = true;
+                                          setLongPressedTaskId(t.id);
+                                        }, 450);
+                                      }
+                                }
+                                onTouchEnd={
+                                  isMobileBoard
+                                    ? undefined
+                                    : () => {
+                                        clearLongPressTimer();
+                                        if (longPressTriggered.current) {
+                                          longPressTimer.current = window.setTimeout(() => {
+                                            setLongPressedTaskId(null);
+                                            longPressTriggered.current = false;
+                                            longPressTimer.current = null;
+                                          }, 2500);
+                                        }
+                                      }
+                                }
+                                onTouchMove={isMobileBoard ? undefined : () => { clearLongPressTimer(); longPressTriggered.current = false; setLongPressedTaskId(null); }}
+                                onTouchCancel={isMobileBoard ? undefined : () => { clearLongPressTimer(); longPressTriggered.current = false; setLongPressedTaskId(null); }}
                               >
                                 {/* Selection checkbox */}
                                 <div className="flex items-start justify-between gap-1 mb-2">
@@ -892,15 +902,15 @@ export default function Tasks() {
                                   </div>
                                 </div>
                                 {col.id === "done" && isAdmin && !t.archived && (
-                                  <button type="button" onClick={(e) => { e.stopPropagation(); approveAndArchiveTask(t); }} className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-green-50 px-2 py-1.5 text-xs font-medium text-green-700 hover:bg-green-100">
-                                    <CheckCircle className="h-3.5 w-3.5" /> تأیید و انتقال به آرشیو
+                                  <button type="button" onClick={(e) => { e.stopPropagation(); approveAndArchiveTask(t); }} className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-green-50 px-2 py-1.5 text-xs font-medium whitespace-nowrap text-green-700 hover:bg-green-100">
+                                    <CheckCircle className="h-3.5 w-3.5 shrink-0" /> تأیید و انتقال به آرشیو
                                   </button>
                                 )}
                                 <div className="flex items-start justify-between gap-1">
                                   {t.task_number && (
                                     <span className="text-xs font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded-full shrink-0">{t.task_number}</span>
                                   )}
-                                  <p dir="rtl" title={t.title} className="font-medium text-right text-sm leading-snug flex-1 min-w-0 truncate">{t.title}</p>
+                                  <p dir="rtl" title={t.title} className={`font-medium text-right text-sm leading-snug flex-1 min-w-0 ${isMobileBoard ? "break-words" : "truncate"}`}>{t.title}</p>
                                 </div>
                                 {longPressedTaskId === t.id && <div role="tooltip" dir="rtl" className="absolute inset-x-2 top-12 z-30 rounded-lg border border-border bg-popover p-3 text-popover-foreground text-right shadow-lg">
                                   <p dir="rtl" className="font-semibold text-right text-sm whitespace-normal break-words">{t.title}</p>

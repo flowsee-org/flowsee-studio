@@ -219,9 +219,9 @@ export default function Goals() {
         {isAdmin && (
           <button
             onClick={openCreate}
-            className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 hover:opacity-90 transition-opacity"
+            className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap flex items-center gap-2 hover:bg-primary/90 transition-colors"
           >
-            <Plus className="w-5 h-5" /> هدف جدید
+            <Plus className="w-5 h-5 shrink-0" /> هدف جدید
           </button>
         )}
       </div>

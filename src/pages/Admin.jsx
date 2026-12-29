@@ -108,14 +108,15 @@ export default function Admin() {
         },
       });
       if (res.ok) {
+        toast({ title: "کاربر غیرفعال شد", description: `دسترسی ورود ${targetUser.full_name || targetUser.email} مسدود شد.` });
         load();
       } else {
-        const data = await res.json();
-        alert(data.message || "خطا در غیرفعال کردن");
+        const data = await res.json().catch(() => ({}));
+        toast({ title: "خطا در غیرفعال کردن", description: data.message || "عملیات انجام نشد.", variant: "destructive" });
       }
     } catch (err) {
       console.error(err);
-      alert("خطا در ارتباط با سرور");
+      toast({ title: "خطا در ارتباط با سرور", description: err.message || "دوباره تلاش کنید.", variant: "destructive" });
     }
     setDeactivateTarget(null);
   };
@@ -133,10 +134,10 @@ export default function Admin() {
   const handleResetPassword = async (targetUser) => {
     try {
       await studio.auth.resetPasswordRequest(targetUser.email);
-      alert("لینک بازیابی رمز برای " + targetUser.email + " ارسال شد");
+      toast({ title: "لینک بازیابی ارسال شد", description: `لینک بازیابی رمز برای ${targetUser.email} ارسال شد.` });
     } catch (err) {
       console.error(err);
-      alert("خطا در ارسال لینک بازیابی");
+      toast({ title: "خطا در ارسال لینک بازیابی", description: err.message || "دوباره تلاش کنید.", variant: "destructive" });
     }
     setResetPasswordTarget(null);
   };
@@ -261,8 +262,8 @@ export default function Admin() {
           </h1>
           <p className="text-muted-foreground mt-1">مدیریت حساب، کاربران و تنظیمات</p>
         </div>
-        <button onClick={() => setShowUserForm(true)} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-          <Plus className="h-4 w-4" /> ساخت کاربر
+        <button onClick={() => setShowUserForm(true)} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium whitespace-nowrap text-primary-foreground hover:bg-primary/90">
+          <Plus className="h-4 w-4 shrink-0" /> ساخت کاربر
         </button>
       </div>
 
@@ -270,12 +271,12 @@ export default function Admin() {
       <div className="bg-card rounded-2xl border border-border p-6">
         <h2 className="font-bold text-lg mb-4">حساب من</h2>
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary font-bold text-2xl">
+          <div className="w-16 h-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary font-bold text-2xl">
             {(user?.full_name || user?.email || "؟").charAt(0)}
           </div>
-          <div>
-            <p className="font-bold text-lg">{user?.full_name || "مدیر"}</p>
-            <p className="text-sm text-muted-foreground">{user?.email}</p>
+          <div className="min-w-0">
+            <p className="font-bold text-lg truncate">{user?.full_name || "مدیر"}</p>
+            <p className="text-sm text-muted-foreground break-all">{user?.email}</p>
             <span className="inline-block text-xs bg-primary/10 text-primary px-3 py-1 rounded-full mt-2">
               {isSuperadmin ? "مدیرعامل (CEO)" : "مدیر کل"}
             </span>
@@ -320,13 +321,13 @@ export default function Admin() {
         <p className="text-sm text-muted-foreground mb-4">برای اضافه کردن پرسنل، ایمیل او را وارد کنید. دعوت‌نامه برایش ارسال می‌شود.</p>
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <Mail className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Mail className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <input
               type="email"
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="email@example.com"
-              className="w-full border border-input rounded-xl px-4 py-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full border border-input rounded-xl px-4 py-2.5 ps-10 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
           </div>
           <select
@@ -341,7 +342,7 @@ export default function Admin() {
           <button
             onClick={handleInvite}
             disabled={inviting || !inviteEmail}
-            className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity disabled:opacity-50 whitespace-nowrap"
+            className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium hover:bg-primary/90 transition-colors disabled:bg-muted disabled:text-muted-foreground whitespace-nowrap shrink-0"
           >
             {inviting ? "در حال ارسال..." : "ارسال دعوت‌نامه"}
           </button>
@@ -352,45 +353,58 @@ export default function Admin() {
       </div>
 
       {/* Active Sessions */}
-      <div className="bg-card rounded-2xl border border-border p-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="font-bold text-lg flex items-center gap-2">
-            <Activity className="w-5 h-5 text-primary" /> جلسات فعال
+            <Activity className="w-5 h-5 text-primary shrink-0" /> جلسات فعال
           </h2>
           <button
             onClick={() => setShowSessions(!showSessions)}
-            className="text-sm text-primary hover:underline flex items-center gap-1"
+            className="text-sm text-primary hover:underline flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             {showSessions ? "مخفی کردن" : "نمایش"} جلسات
           </button>
         </div>
         {showSessions && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-4 gap-4 text-sm font-medium text-muted-foreground border-b border-border pb-2">
+          <div className="space-y-3 md:space-y-2">
+            <div className="hidden md:grid md:grid-cols-4 gap-4 text-sm font-medium text-muted-foreground border-b border-border pb-2">
               <span>کاربر</span>
               <span>ورود</span>
               <span>آی‌پی / دستگاه</span>
               <span>عملیات</span>
             </div>
             {users.filter(u => u.id !== user?.id).map((u) => (
-              <div key={u.id} className="grid grid-cols-4 gap-4 text-sm items-center py-2 border-b border-border/50 last:border-0">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
+              <div
+                key={u.id}
+                className="flex flex-col md:grid md:grid-cols-4 gap-2 md:gap-4 text-sm md:items-center rounded-xl border border-border/70 p-3 md:rounded-none md:border-0 md:border-b md:border-border/50 md:p-0 md:py-2 md:last:border-0"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 md:w-7 md:h-7 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
                     {(u.full_name || u.email || "؟").charAt(0)}
                   </div>
-                  <div>
-                    <p className="font-medium">{u.full_name || "بدون نام"}</p>
-                    <p className="text-xs text-muted-foreground">{u.email}</p>
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{u.full_name || "بدون نام"}</p>
+                    <p className="text-xs text-muted-foreground break-all">{u.email}</p>
                   </div>
                 </div>
-                <span className="text-muted-foreground">{u.last_login ? new Date(u.last_login).toLocaleString("fa-IR") : "—"}</span>
-                <span className="text-muted-foreground">{u.device_info || "—"}</span>
-                <div className="flex gap-2">
+                <div className="flex items-center justify-between gap-2 md:block">
+                  <span className="text-xs font-medium text-muted-foreground md:hidden">ورود:</span>
+                  <span className="text-muted-foreground text-xs md:text-sm">
+                    {u.last_login ? new Date(u.last_login).toLocaleString("fa-IR") : "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 md:block">
+                  <span className="text-xs font-medium text-muted-foreground md:hidden shrink-0">دستگاه:</span>
+                  <span className="text-muted-foreground text-xs md:text-sm break-words text-end md:text-start">
+                    {u.device_info || "—"}
+                  </span>
+                </div>
+                <div className="flex pt-1 border-t border-border/50 md:border-0 md:pt-0 gap-2">
                   <button
                     onClick={() => setForceLogoutTarget(u)}
-                    className="text-xs text-red-500 hover:underline flex items-center gap-1"
+                    className="text-xs text-destructive hover:underline flex items-center gap-1 whitespace-nowrap"
                   >
-                    <LogOut className="w-3.5 h-3.5" /> خروج اجباری
+                    <LogOut className="w-3.5 h-3.5 shrink-0" /> خروج اجباری
                   </button>
                 </div>
               </div>
@@ -404,7 +418,7 @@ export default function Admin() {
 
       {/* User list */}
       <div className="bg-card rounded-2xl border border-border overflow-hidden">
-        <div className="p-6 pb-4">
+        <div className="p-4 sm:p-6 pb-4">
           <div>
             <h2 className="font-bold text-lg">کاربران</h2>
             <p className="mt-1 text-xs text-muted-foreground">ساخت حساب، تغییر نقش و مدیریت دسترسی ورود کاربران</p>
@@ -423,39 +437,48 @@ export default function Admin() {
             const isDeactivated = u.is_active === false;
 
             return (
-              <div key={u.id} className={`flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between p-4 hover:bg-accent/30 ${isDeactivated ? "opacity-50 bg-muted/30" : ""}`}>
-                <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
-                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold shrink-0">
+              <div
+                key={u.id}
+                className={`flex flex-col lg:flex-row gap-3 items-start lg:items-center justify-between p-4 transition-colors ${
+                  isDeactivated ? "bg-muted text-muted-foreground" : "hover:bg-accent/30"
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 w-full lg:w-auto">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold shrink-0 ${
+                    isDeactivated ? "bg-background text-muted-foreground border border-border" : "bg-primary/10 text-primary"
+                  }`}>
                     {(u.full_name || u.email || "؟").charAt(0)}
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium text-sm truncate">{u.full_name || "بدون نام"}</p>
                     <p className="text-xs text-muted-foreground truncate">{u.email}</p>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                       <span className={`inline-block text-xs px-2 py-0.5 rounded-full ${roleColor(u.role)}`}>
-                        {isSuper && <ShieldCheck className="w-3 h-3 inline -mt-0.5 ml-1" />}
+                        {isSuper && <ShieldCheck className="w-3 h-3 inline -mt-0.5 me-1" />}
                         {roleLabel(u.role)}
                       </span>
                       {isDeactivated && (
-                        <span className="inline-block text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+                        <span className="inline-block text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300">
                           غیرفعال
                         </span>
                       )}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-0 w-full sm:w-auto">
+
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 w-full lg:w-auto">
                   {/* Role dropdown - only superadmin may change roles */}
                   {isSuperadmin && canManageTarget && (
                     <select
                       value={u.role}
+                      aria-label={`نقش ${u.full_name || u.email}`}
                       onChange={(e) => {
                         const nextRole = e.target.value;
                         if (nextRole !== u.role) {
                           setRoleChangeTarget({ user: u, newRole: nextRole });
                         }
                       }}
-                      className="w-full sm:w-auto border border-input rounded-xl px-3 py-2 text-sm sm:px-2 sm:py-1.5 sm:text-xs bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 shrink-0"
+                      className="w-full sm:w-auto border border-input rounded-xl px-3 py-2 text-xs bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 shrink-0"
                     >
                       <option value="user">پرسنل</option>
                       <option value="admin">مدیر</option>
@@ -463,122 +486,129 @@ export default function Admin() {
                     </select>
                   )}
                   {isSuper && isSelf && (
-                    <span className="text-xs text-primary font-medium bg-primary/10 px-2 py-1 rounded-full">
+                    <span className="self-start sm:self-auto text-xs text-primary font-medium bg-primary/10 px-2.5 py-1 rounded-full whitespace-nowrap">
                       محافظت شده
                     </span>
                   )}
 
-                  {/* Deactivate button */}
-                  {canDeactivate && (
-                    <button
-                      onClick={() => setDeactivateTarget(u)}
-                      className="w-full sm:w-auto justify-between text-xs text-red-500 hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-red-50/50 sm:hover:bg-transparent"
-                    >
-                      <UserX className="w-3.5 h-3.5" /> غیرفعال
-                    </button>
-                  )}
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+                    {/* Permissions button (only for other managed accounts; self opens profile view) */}
+                    {(isSelf || canManageTarget) && (
+                      <button
+                        type="button"
+                        onClick={() => setProfileFor({
+                          ...u,
+                          name: u.full_name || u.email,
+                          module_access: u.module_access,
+                        })}
+                        className="inline-flex items-center justify-center sm:justify-start gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/5"
+                        title={isSelf ? "مشاهده و ویرایش پروفایل من" : "مدیریت دسترسی‌ها و پروفایل"}
+                      >
+                        <Shield className="w-3.5 h-3.5 shrink-0" /> {isSelf ? "پروفایل" : "دسترسی‌ها"}
+                      </button>
+                    )}
 
-                  {canDelete && (
-                    <button
-                      onClick={() => setDeleteTarget(u)}
-                      className="w-full sm:w-auto justify-between text-xs text-red-600 hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-red-50/50 sm:hover:bg-transparent"
-                      title="حذف کاربر"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> حذف
-                    </button>
-                  )}
+                    {/* Reset password button - for managed accounts */}
+                    {canManageTarget && (
+                      <button
+                        type="button"
+                        onClick={() => setResetPasswordTarget(u)}
+                        className="inline-flex items-center justify-center sm:justify-start gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+                      >
+                        <Key className="w-3.5 h-3.5 shrink-0" /> بازنشانی رمز
+                      </button>
+                    )}
 
-                  {/* Reset password button - for managed accounts */}
-                  {canManageTarget && (
-                    <button
-                      onClick={() => setResetPasswordTarget(u)}
-                      className="w-full sm:w-auto justify-between text-xs text-primary hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-primary/5 sm:hover:bg-transparent"
-                    >
-                      <Key className="w-3.5 h-3.5" /> بازنشانی رمز
-                    </button>
-                  )}
+                    {/* Force logout button - for managed accounts */}
+                    {canManageTarget && (
+                      <button
+                        type="button"
+                        onClick={() => setForceLogoutTarget(u)}
+                        className="inline-flex items-center justify-center sm:justify-start gap-1.5 whitespace-nowrap rounded-lg border border-orange-200 dark:border-orange-900 bg-card px-2.5 py-1.5 text-xs font-medium text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/30"
+                      >
+                        <LogOut className="w-3.5 h-3.5 shrink-0" /> خروج
+                      </button>
+                    )}
 
-                  {/* Permissions button (only for other managed accounts; self opens profile view) */}
-                  {(isSelf || canManageTarget) && (
-                    <button
-                      onClick={() => setProfileFor({
-                        ...u,
-                        name: u.full_name || u.email,
-                        module_access: u.module_access,
-                      })}
-                      className="w-full sm:w-auto justify-between text-xs text-primary hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-primary/5 sm:hover:bg-transparent"
-                      title={isSelf ? "مشاهده و ویرایش پروفایل من" : "مدیریت دسترسی‌ها و پروفایل"}
-                    >
-                      <Shield className="w-3.5 h-3.5" /> {isSelf ? "پروفایل" : "دسترسی‌ها"}
-                    </button>
-                  )}
+                    {/* Deactivate button */}
+                    {canDeactivate && (
+                      <button
+                        type="button"
+                        onClick={() => setDeactivateTarget(u)}
+                        className="inline-flex items-center justify-center sm:justify-start gap-1.5 whitespace-nowrap rounded-lg border border-red-200 dark:border-red-900 bg-card px-2.5 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      >
+                        <UserX className="w-3.5 h-3.5 shrink-0" /> غیرفعال
+                      </button>
+                    )}
 
-                  {/* Force logout button - for managed accounts */}
-                  {canManageTarget && (
-                    <button
-                      onClick={() => setForceLogoutTarget(u)}
-                      className="w-full sm:w-auto justify-between text-xs text-orange-500 hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-orange-50/50 sm:hover:bg-transparent"
-                    >
-                      <LogOut className="w-3.5 h-3.5" /> خروج
-                    </button>
-                  )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(u)}
+                        className="inline-flex items-center justify-center sm:justify-start gap-1.5 whitespace-nowrap rounded-lg border border-red-200 dark:border-red-900 bg-card px-2.5 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+                        title="حذف کاربر"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" /> حذف
+                      </button>
+                    )}
+                  </div>
                 </div>
-
-                {/* ConfirmDialogs */}
-                {roleChangeTarget?.user?.id === u.id && (
-                  <ConfirmDialog
-                    title="تغییر نقش کاربر"
-                    description={`نقش ${u.full_name || u.email} به «${roleLabel(roleChangeTarget.newRole)}» تغییر می‌کند و دسترسی ماژول‌های او به پیش‌فرض نقش جدید بازنشانی می‌شود. آیا مطمئن هستید؟`}
-                    onConfirm={() => handleRoleChange(u.id, roleChangeTarget.newRole)}
-                    onCancel={() => setRoleChangeTarget(null)}
-                    confirmText="تایید تغییر نقش"
-                    variant="default"
-                  />
-                )}
-                {deactivateTarget?.id === u.id && (
-                  <ConfirmDialog
-                    title="غیرفعال کردن کاربر"
-                    description={`${u.full_name || u.email} دیگر نمی‌تواند وارد شود. آیا مطمئن هستید؟`}
-                    onConfirm={() => handleDeactivate(u)}
-                    onCancel={() => setDeactivateTarget(null)}
-                    confirmText="بله، غیرفعال شود"
-                  />
-                )}
-                {deleteTarget?.id === u.id && (
-                  <ConfirmDialog
-                    title="حذف کاربر"
-                    description={`حساب ${u.full_name || u.email} حذف و امکان ورودش مسدود می‌شود. اطلاعات به‌صورت موقت نگه داشته می‌شود و تا ۵ ثانیه امکان بازگردانی دارید.`}
-                    onConfirm={handleDeleteUser}
-                    onCancel={() => setDeleteTarget(null)}
-                    confirmText="حذف کاربر"
-                  />
-                )}
-                {forceLogoutTarget?.id === u.id && (
-                  <ConfirmDialog
-                    title="خروج اجباری"
-                    description={`${u.full_name || u.email} بلافاصله خارج می‌شود و باید دوباره وارد شود.`}
-                    onConfirm={() => handleForceLogout(u)}
-                    onCancel={() => setForceLogoutTarget(null)}
-                    confirmText="بله، خارج شود"
-                    variant="destructive"
-                  />
-                )}
-                {resetPasswordTarget?.id === u.id && (
-                  <ConfirmDialog
-                    title="بازنشانی رمز عبور"
-                    description={`لینک بازیابی رمز برای ${u.email} ارسال می‌شود.`}
-                    onConfirm={() => handleResetPassword(u)}
-                    onCancel={() => setResetPasswordTarget(null)}
-                    confirmText="ارسال لینک"
-                    variant="default"
-                  />
-                )}
               </div>
             );
           })}
           {users.length === 0 && <p className="text-center text-muted-foreground py-8">کاربری یافت نشد</p>}
         </div>
       </div>
+
+      {/* ConfirmDialogs hoisted outside user list */}
+      {roleChangeTarget?.user && (
+        <ConfirmDialog
+          title="تغییر نقش کاربر"
+          description={`نقش ${roleChangeTarget.user.full_name || roleChangeTarget.user.email} به «${roleLabel(roleChangeTarget.newRole)}» تغییر می‌کند و دسترسی ماژول‌های او به پیش‌فرض نقش جدید بازنشانی می‌شود. آیا مطمئن هستید؟`}
+          onConfirm={() => handleRoleChange(roleChangeTarget.user.id, roleChangeTarget.newRole)}
+          onCancel={() => setRoleChangeTarget(null)}
+          confirmText="تایید تغییر نقش"
+          variant="default"
+        />
+      )}
+      {deactivateTarget && (
+        <ConfirmDialog
+          title="غیرفعال کردن کاربر"
+          description={`${deactivateTarget.full_name || deactivateTarget.email} دیگر نمی‌تواند وارد شود. آیا مطمئن هستید؟`}
+          onConfirm={() => handleDeactivate(deactivateTarget)}
+          onCancel={() => setDeactivateTarget(null)}
+          confirmText="بله، غیرفعال شود"
+        />
+      )}
+      {deleteTarget && (
+        <ConfirmDialog
+          title="حذف کاربر"
+          description={`حساب ${deleteTarget.full_name || deleteTarget.email} حذف و امکان ورودش مسدود می‌شود. اطلاعات به‌صورت موقت نگه داشته می‌شود و تا ۵ ثانیه امکان بازگردانی دارید.`}
+          onConfirm={handleDeleteUser}
+          onCancel={() => setDeleteTarget(null)}
+          confirmText="حذف کاربر"
+        />
+      )}
+      {forceLogoutTarget && (
+        <ConfirmDialog
+          title="خروج اجباری"
+          description={`${forceLogoutTarget.full_name || forceLogoutTarget.email} بلافاصله خارج می‌شود و باید دوباره وارد شود.`}
+          onConfirm={() => handleForceLogout(forceLogoutTarget)}
+          onCancel={() => setForceLogoutTarget(null)}
+          confirmText="بله، خارج شود"
+          variant="destructive"
+        />
+      )}
+      {resetPasswordTarget && (
+        <ConfirmDialog
+          title="بازنشانی رمز عبور"
+          description={`لینک بازیابی رمز برای ${resetPasswordTarget.email} ارسال می‌شود.`}
+          onConfirm={() => handleResetPassword(resetPasswordTarget)}
+          onCancel={() => setResetPasswordTarget(null)}
+          confirmText="ارسال لینک"
+          variant="default"
+        />
+      )}
 
       {showUserForm && (
         <EmployeeForm
@@ -589,9 +619,9 @@ export default function Admin() {
       )}
 
       {/* Backup/Restore */}
-      <div className="bg-card rounded-2xl border border-border p-6">
+      <div className="bg-card rounded-2xl border border-border p-4 sm:p-6">
         <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
-          <RotateCcw className="w-5 h-5 text-primary" /> پشتیبان‌گیری و بازیابی
+          <RotateCcw className="w-5 h-5 text-primary shrink-0" /> پشتیبان‌گیری و بازیابی
         </h2>
         <p className="text-sm text-muted-foreground mb-4">دانلود خروجی اکسل کاربران و تسک‌ها؛ بکاپ کامل JSON و بازیابی فقط برای مدیرعامل</p>
         <div className="flex gap-3 flex-wrap">
@@ -599,32 +629,32 @@ export default function Admin() {
             <button
               type="button"
               onClick={exportJsonBackup}
-              className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
+              className="bg-primary text-primary-foreground px-4 sm:px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap hover:bg-primary/90 transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
             >
-              <RotateCcw className="w-5 h-5" /> دانلود بکاپ JSON
+              <RotateCcw className="w-4 h-4 shrink-0" /> دانلود بکاپ JSON
             </button>
           )}
           <button
             type="button"
             onClick={exportUsersExcel}
-            className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
+            className="bg-emerald-600 text-white px-4 sm:px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap hover:bg-emerald-700 transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
           >
-            <FileSpreadsheet className="w-5 h-5" /> اکسپورت کاربران (Excel)
+            <FileSpreadsheet className="w-4 h-4 shrink-0" /> اکسپورت کاربران (Excel)
           </button>
           <button
             type="button"
             onClick={exportTasksExcel}
-            className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
+            className="bg-blue-600 text-white px-4 sm:px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap hover:bg-blue-700 transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
           >
-            <FileSpreadsheet className="w-5 h-5" /> اکسپورت تسک‌ها (Excel)
+            <FileSpreadsheet className="w-4 h-4 shrink-0" /> اکسپورت تسک‌ها (Excel)
           </button>
           {isSuperadmin && (
             <button
               type="button"
               onClick={exportExpensesExcel}
-              className="bg-amber-600 text-white px-5 py-2.5 rounded-xl font-medium hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer shadow-sm"
+              className="bg-amber-600 text-white px-4 sm:px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap hover:bg-amber-700 transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
             >
-              <FileSpreadsheet className="w-5 h-5" /> اکسپورت هزینه و درآمد (Excel)
+              <FileSpreadsheet className="w-4 h-4 shrink-0" /> اکسپورت هزینه و درآمد (Excel)
             </button>
           )}
         </div>

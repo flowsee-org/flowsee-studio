@@ -239,15 +239,15 @@ export default function Employees() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setShowImport(true)}
-              className="border border-input px-5 py-2.5 rounded-xl font-medium text-sm text-muted-foreground hover:text-primary hover:border-primary/40 flex items-center gap-2 transition-colors bg-card"
+              className="border border-input px-4 sm:px-5 py-2.5 rounded-xl font-medium text-sm whitespace-nowrap text-muted-foreground hover:text-primary hover:border-primary/40 flex items-center gap-2 transition-colors bg-card"
             >
-              <Upload className="w-4 h-4" /> درون‌ریزی CSV
+              <Upload className="w-4 h-4 shrink-0" /> درون‌ریزی CSV
             </button>
             <button
               onClick={() => setShowForm(true)}
-              className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 hover:opacity-90 transition-opacity"
+              className="bg-primary text-primary-foreground px-4 sm:px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap flex items-center gap-2 hover:bg-primary/90 transition-colors"
             >
-              <Plus className="w-5 h-5" /> افزودن عضو
+              <Plus className="w-5 h-5 shrink-0" /> افزودن عضو
             </button>
           </div>
         )}
@@ -272,13 +272,13 @@ export default function Employees() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="جستجو در نام، ایمیل، دپارتمان، سمت یا مهارت..."
-            className="w-full border border-input rounded-xl pr-9 pl-4 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30"
+            className="w-full border border-input rounded-xl ps-9 pe-4 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
         <select
@@ -292,15 +292,15 @@ export default function Employees() {
         </select>
         <button
           onClick={() => setGroupByDept(!groupByDept)}
-          className={`border rounded-xl px-4 py-2.5 text-sm font-medium flex items-center gap-2 transition-colors ${groupByDept ? "border-primary bg-primary/5 text-primary" : "border-input text-muted-foreground hover:text-primary bg-card"}`}
+          className={`border rounded-xl px-4 py-2.5 text-sm font-medium whitespace-nowrap flex items-center gap-2 transition-colors ${groupByDept ? "border-primary bg-primary/5 text-primary" : "border-input text-muted-foreground hover:text-primary bg-card"}`}
         >
-          <FolderOpen className="w-4 h-4" /> گروه بندی بر اساس دپارتمان
+          <FolderOpen className="w-4 h-4 shrink-0" /> گروه بندی بر اساس دپارتمان
         </button>
         <button
           onClick={() => setShowOrgChart(!showOrgChart)}
-          className={`border rounded-xl px-4 py-2.5 text-sm font-medium flex items-center gap-2 transition-colors ${showOrgChart ? "border-primary bg-primary/5 text-primary" : "border-input text-muted-foreground hover:text-primary bg-card"}`}
+          className={`border rounded-xl px-4 py-2.5 text-sm font-medium whitespace-nowrap flex items-center gap-2 transition-colors ${showOrgChart ? "border-primary bg-primary/5 text-primary" : "border-input text-muted-foreground hover:text-primary bg-card"}`}
         >
-          <Network className="w-4 h-4" /> نمودار سازمانی
+          <Network className="w-4 h-4 shrink-0" /> نمودار سازمانی
         </button>
       </div>
 
