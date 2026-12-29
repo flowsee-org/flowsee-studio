@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { Plus, Trash2, Key, FileText, X, Lock, Tag, Pencil, ClipboardCopy } from "lucide-react";
+import { Plus, Trash2, Key, FileText, X, Eye, EyeOff, Tag, Pencil, ClipboardCopy, History, RefreshCw } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { toast } from "@/components/ui/use-toast";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
@@ -12,6 +12,19 @@ const typeColors = {
   document: "bg-blue-100 text-blue-700",
 };
 const categoryLabels = { financial: "مالی", personal: "شخصی", business: "تجاری", technical: "فنی", other: "سایر" };
+const vaultActionLabels = {
+  list: { label: "مشاهده لیست", className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+  read: { label: "دریافت مقدار", className: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" },
+  reveal: { label: "نمایش مقدار", className: "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300" },
+  hide: { label: "پنهان کردن", className: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400" },
+  copy: { label: "کپی", className: "bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300" },
+  create: { label: "ایجاد", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" },
+  update: { label: "ویرایش", className: "bg-cyan-100 text-cyan-700 dark:bg-cyan-950/50 dark:text-cyan-300" },
+  delete: { label: "حذف", className: "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300" },
+  restore: { label: "بازگردانی", className: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300" },
+  export: { label: "خروجی CSV", className: "bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300" },
+  view: { label: "مشاهده", className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+};
 
 const blankItem = (type) => ({
   title: "",
@@ -26,7 +39,7 @@ const blankItem = (type) => ({
 });
 
 export default function PasswordsDocuments({ type = "password" } = {}) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const isPassword = type === "password";
   const entityName = isPassword ? "Password" : "Document";
   const [items, setItems] = useState([]);
@@ -36,9 +49,17 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
   const [form, setForm] = useState(blankItem(type));
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [showValue, setShowValue] = useState(new Set());
+  const [revealedValues, setRevealedValues] = useState({});
+  const [revealingId, setRevealingId] = useState(null);
 
-  const load = async () => {
+  // VaultAccessLog viewer state (admin/superadmin only)
+  const [showAuditModal, setShowAuditModal] = useState(false);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState("");
+  const [auditFilter, setAuditFilter] = useState("all");
+
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const list = await studio.entities[entityName].list("-created_date");
@@ -49,9 +70,32 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [entityName, type]);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    setRevealedValues({});
+    load();
+  }, [load]);
+
+  const loadAuditLogs = useCallback(async () => {
+    if (!isAdmin) return;
+    setAuditLoading(true);
+    setAuditError("");
+    try {
+      const logs = await studio.entities.VaultAccessLog.list("-created_date", 200);
+      setAuditLogs(Array.isArray(logs) ? logs : []);
+    } catch (err) {
+      setAuditError(err.message || "دریافت گزارش دسترسی ناموفق بود");
+      setAuditLogs([]);
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [isAdmin]);
+
+  const openAuditModal = () => {
+    setShowAuditModal(true);
+    loadAuditLogs();
+  };
 
   const filteredItems = useMemo(() => {
     return items.filter((i) => {
@@ -66,11 +110,25 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
     });
   }, [items, searchQuery]);
 
+  const filteredAuditLogs = useMemo(() => {
+    if (auditFilter === "all") return auditLogs;
+    return auditLogs.filter((l) => l.entity_type === auditFilter);
+  }, [auditLogs, auditFilter]);
+
   const handleSave = async () => {
     try {
       const payload = { ...form, type };
+      delete payload.has_value;
       if (editItem?.id) {
+        // Never overwrite an existing secret with an empty input when only editing metadata.
+        if (payload.value === "") delete payload.value;
         await studio.entities[entityName].update(editItem.id, payload);
+        setRevealedValues((prev) => {
+          if (!(editItem.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[editItem.id];
+          return next;
+        });
         toast({ title: "مورد بروزرسانی شد" });
       } else {
         await studio.entities[entityName].create({ ...payload, created_by_id: user?.id });
@@ -90,6 +148,12 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
     if (!deleteTarget) return;
     try {
       await studio.entities[entityName].delete(deleteTarget.id);
+      setRevealedValues((prev) => {
+        if (!(deleteTarget.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[deleteTarget.id];
+        return next;
+      });
       setDeleteTarget(null);
       load();
       toast({ title: "مورد حذف شد" });
@@ -100,20 +164,38 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
     }
   };
 
-  // The vault is team-shared; every reveal/copy is recorded in VaultAccessLog
-  // so the team can audit who viewed which secret. Logging is best-effort and
-  // never blocks the UI.
+  // The vault is team-shared; every read/reveal/copy is recorded in VaultAccessLog
+  // so admins can audit who viewed which secret.
   const logVaultAccess = (item, action, field = "") => {
     if (!item?.id) return;
     studio.vault.logAccess({ entity_type: entityName, entity_id: item.id, action, field }).catch(() => {});
   };
 
-  const toggleValue = (item) => {
-    const wasRevealed = showValue.has(item.id);
-    const next = new Set(showValue);
-    if (wasRevealed) next.delete(item.id); else next.add(item.id);
-    setShowValue(next);
-    logVaultAccess(item, wasRevealed ? "hide" : "reveal", "value");
+  const fetchSecretValue = async (item) => {
+    const full = await studio.entities[entityName].get(item.id);
+    return full?.value ?? "";
+  };
+
+  const toggleValue = async (item) => {
+    if (Object.hasOwn(revealedValues, item.id)) {
+      setRevealedValues((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      logVaultAccess(item, "hide", "value");
+      return;
+    }
+    setRevealingId(item.id);
+    try {
+      const value = await fetchSecretValue(item);
+      setRevealedValues((prev) => ({ ...prev, [item.id]: value }));
+      logVaultAccess(item, "reveal", "value");
+    } catch (err) {
+      toast({ title: "خطا در نمایش مقدار", description: err.message || "دوباره تلاش کنید.", variant: "destructive" });
+    } finally {
+      setRevealingId(null);
+    }
   };
 
   const copyValue = async (value, label, item, field = "") => {
@@ -123,6 +205,17 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
       toast({ title: "کپی شد", description: `${label} در کلیپ‌بورد کپی شد.` });
     } catch {
       toast({ title: "کپی انجام نشد", description: "لطفاً مقدار را به‌صورت دستی کپی کنید.", variant: "destructive" });
+    }
+  };
+
+  const copySecretForItem = async (item) => {
+    try {
+      const secret = Object.hasOwn(revealedValues, item.id)
+        ? revealedValues[item.id]
+        : await fetchSecretValue(item);
+      await copyValue(secret, isPassword ? "رمز عبور" : "مقدار سند", item, "value");
+    } catch (err) {
+      toast({ title: "دریافت مقدار انجام نشد", description: err.message || "دوباره تلاش کنید.", variant: "destructive" });
     }
   };
 
@@ -145,20 +238,30 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
           <h1 className="text-2xl font-bold">{pageTitle}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{pageSubtitle}</p>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
-          <div className="relative">
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"><Tag className="w-4 h-4" /></div>
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-none">
+            <div className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"><Tag className="w-4 h-4" /></div>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`جستجوی ${pageTitle}...`}
-              className="border border-input rounded-xl pr-9 pl-3 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 w-[260px]"
+              className="border border-input rounded-xl ps-9 pe-3 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 w-full sm:w-[240px]"
             />
           </div>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={openAuditModal}
+              className="rounded-xl border border-border bg-card text-foreground px-4 py-2.5 text-sm font-medium inline-flex items-center gap-2 hover:bg-accent transition-colors whitespace-nowrap"
+            >
+              <History className="w-4 h-4" /> گزارش دسترسی
+            </button>
+          )}
           <button
+            type="button"
             onClick={() => { setEditItem(null); setForm(blankItem(type)); setShowForm(true); }}
-            className="rounded-xl bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
+            className="rounded-xl bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium inline-flex items-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap"
           >
             <Plus className="w-4 h-4" /> مورد جدید
           </button>
@@ -172,7 +275,7 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
 
       <div className="rounded-2xl border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-right">
+          <table className="w-full text-sm text-start">
             <thead className="bg-accent/40 text-muted-foreground">
               <tr>
                 <th className="p-3 font-medium">عنوان</th>
@@ -186,11 +289,13 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
             <tbody className="divide-y divide-border">
               {filteredItems.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-muted-foreground">موردی یافت نشد.</td>
+                  <td colSpan={isPassword ? 6 : 5} className="p-8 text-center text-muted-foreground">موردی یافت نشد.</td>
                 </tr>
               )}
               {filteredItems.map((item) => {
-                const revealed = showValue.has(item.id);
+                const revealed = Object.hasOwn(revealedValues, item.id);
+                const hasValue = Boolean(item.has_value);
+                const isRevealing = revealingId === item.id;
                 return (
                   <tr key={item.id} className="hover:bg-accent/20">
                     <td className="p-3">
@@ -213,6 +318,7 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                             <span className="text-muted-foreground">—</span>
                           )}
                           <button
+                            type="button"
                             onClick={(e) => { e.stopPropagation(); copyValue(item.username || "", "نام کاربری", item, "username"); }}
                             disabled={!item.username}
                             className="p-1 text-muted-foreground hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed"
@@ -225,36 +331,57 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                     ) : null}
                     <td className="p-3"><span className="text-xs text-muted-foreground">{categoryLabels[item.category] || item.category}</span></td>
                     <td className="p-3">
-                      {isPassword ? (
+                      {hasValue ? (
                         <div className="flex items-center gap-1">
                           {revealed ? (
-                            <span className="font-mono text-xs text-foreground break-all">{item.value}</span>
+                            <span className="font-mono text-xs text-foreground break-all">{revealedValues[item.id]}</span>
                           ) : (
                             <span className="text-xs text-muted-foreground">••••••••</span>
                           )}
                           <button
+                            type="button"
                             onClick={(e) => { e.stopPropagation(); toggleValue(item); }}
-                            className="p-1 text-muted-foreground hover:text-primary"
+                            disabled={isRevealing}
+                            className="p-1 text-muted-foreground hover:text-primary disabled:opacity-40"
                             title={revealed ? "پنهان کردن" : "نمایش"}
+                            aria-label={revealed ? "پنهان کردن" : "نمایش"}
                           >
-                            {revealed ? <Lock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                            {revealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           </button>
                           <button
-                            onClick={(e) => { e.stopPropagation(); copyValue(item.value, "رمز عبور", item, "value"); }}
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); copySecretForItem(item); }}
                             className="p-1 text-muted-foreground hover:text-primary"
-                            title="کپی رمز عبور"
+                            title={isPassword ? "کپی رمز عبور" : "کپی مقدار"}
+                            aria-label={isPassword ? "کپی رمز عبور" : "کپی مقدار"}
                           >
                             <ClipboardCopy className="w-3 h-3" />
                           </button>
                         </div>
                       ) : (
-                        <span className="text-xs text-muted-foreground break-all">{item.value || "—"}</span>
+                        <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </td>
                     <td className="p-3">{item.url ? item.url : <span className="text-muted-foreground">—</span>}</td>
                     <td className="p-3"><div className="flex gap-1 justify-center">
-                      <button onClick={(e) => { e.stopPropagation(); setEditItem(item); setForm({ ...item }); setShowForm(true); }} className="rounded-lg p-1.5 hover:bg-primary/10 text-muted-foreground hover:text-primary" title="ویرایش"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={(e) => { e.stopPropagation(); setDeleteTarget(item); }} className="rounded-lg p-1.5 hover:bg-red-100 text-red-600" title="حذف"><Trash2 className="w-4 h-4" /></button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setEditItem(item); setForm({ ...item, value: "" }); setShowForm(true); }}
+                        className="rounded-lg p-1.5 hover:bg-primary/10 text-muted-foreground hover:text-primary"
+                        title="ویرایش"
+                        aria-label="ویرایش"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setDeleteTarget(item); }}
+                        className="rounded-lg p-1.5 hover:bg-red-100 text-red-600"
+                        title="حذف"
+                        aria-label="حذف"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div></td>
                   </tr>
                 );
@@ -265,11 +392,11 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setShowForm(false)}>
           <div className="bg-card rounded-2xl w-full max-w-md p-5 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-bold text-lg">{editItem ? "ویرایش مورد" : "مورد جدید"}</h2>
-              <button onClick={() => setShowForm(false)} className="p-2 hover:bg-accent rounded-lg"><X className="w-5 h-5" /></button>
+              <button type="button" onClick={() => setShowForm(false)} className="p-2 hover:bg-accent rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={(e) => { e.preventDefault(); handleSave(); }} className="space-y-4">
               <div>
@@ -294,7 +421,7 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium block mb-1.5">نام کاربری / نام کاربر</label>
                   <input
@@ -321,9 +448,13 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                   type="password"
                   value={form.value}
                   onChange={(e) => setForm({ ...form, value: e.target.value })}
+                  autoComplete="new-password"
                   className="w-full border border-input rounded-xl px-4 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30"
-                  placeholder="رمز عبور یا مقدار sensitiv"
+                  placeholder={editItem?.has_value ? "برای عدم تغییر، خالی بگذارید" : "رمز عبور یا مقدار محرمانه"}
                 />
+                {editItem?.has_value && (
+                  <p className="text-xs text-muted-foreground mt-1">مقدار فعلی به‌صورت رمزگذاری‌شده ذخیره شده است. فقط برای جایگزینی مقدار جدید وارد کنید.</p>
+                )}
               </div>
               <div>
                 <label className="text-sm font-medium block mb-1.5">یادداشت‌ها</label>
@@ -340,6 +471,103 @@ export default function PasswordsDocuments({ type = "password" } = {}) {
                 <button type="submit" className="bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium rounded-lg hover:opacity-90 transition-opacity">ذخیره مورد</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showAuditModal && isAdmin && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setShowAuditModal(false)}>
+          <div className="bg-card rounded-2xl w-full max-w-3xl p-5 sm:p-6 shadow-xl max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+              <div className="flex items-center gap-2">
+                <History className="w-5 h-5 text-primary" />
+                <h2 className="font-bold text-lg">گزارش دسترسی به خزانه</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadAuditLogs}
+                  disabled={auditLoading}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-accent"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${auditLoading ? "animate-spin" : ""}`} /> بروزرسانی
+                </button>
+                <button type="button" onClick={() => setShowAuditModal(false)} className="p-1.5 hover:bg-accent rounded-lg" aria-label="بستن">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 py-3 border-b border-border">
+              {[
+                { id: "all", label: "همه" },
+                { id: "Password", label: "رمزهای عبور" },
+                { id: "Document", label: "اسناد" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAuditFilter(tab.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                    auditFilter === tab.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              <span className="ms-auto text-xs text-muted-foreground">{faNum(filteredAuditLogs.length)} رکورد</span>
+            </div>
+
+            <div className="overflow-y-auto overflow-x-auto flex-1 mt-3">
+              {auditLoading ? (
+                <div className="flex justify-center py-12">
+                  <div className="w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+                </div>
+              ) : auditError ? (
+                <p className="text-center text-destructive py-10 text-sm">{auditError}</p>
+              ) : filteredAuditLogs.length === 0 ? (
+                <p className="text-center text-muted-foreground py-10 text-sm">هنوز گزارشی ثبت نشده است.</p>
+              ) : (
+                <table className="w-full text-xs text-start">
+                  <thead className="bg-accent/40 text-muted-foreground sticky top-0">
+                    <tr>
+                      <th className="p-2.5 font-medium">زمان</th>
+                      <th className="p-2.5 font-medium">کاربر</th>
+                      <th className="p-2.5 font-medium">عملیات</th>
+                      <th className="p-2.5 font-medium">بخش</th>
+                      <th className="p-2.5 font-medium">مورد</th>
+                      <th className="p-2.5 font-medium">جزئیات</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredAuditLogs.map((log) => {
+                      const badge = vaultActionLabels[log.action] || { label: log.action, className: "bg-slate-100 text-slate-700" };
+                      return (
+                        <tr key={log.id} className="hover:bg-accent/20">
+                          <td className="p-2.5 whitespace-nowrap text-muted-foreground">
+                            {log.created_date ? new Date(log.created_date).toLocaleString("fa-IR") : "—"}
+                          </td>
+                          <td className="p-2.5">
+                            <div className="font-medium text-foreground">{log.user_name || "—"}</div>
+                            {log.user_email && <div className="text-[11px] text-muted-foreground" dir="ltr">{log.user_email}</div>}
+                          </td>
+                          <td className="p-2.5 whitespace-nowrap">
+                            <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${badge.className}`}>
+                              {badge.label}
+                            </span>
+                          </td>
+                          <td className="p-2.5 whitespace-nowrap text-muted-foreground">
+                            {log.entity_type === "Password" ? "رمز عبور" : log.entity_type === "Document" ? "سند" : log.entity_type}
+                          </td>
+                          <td className="p-2.5 text-foreground">{log.entity_title || log.entity_id || "—"}</td>
+                          <td className="p-2.5 text-muted-foreground">{log.details || "—"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
         </div>
       )}

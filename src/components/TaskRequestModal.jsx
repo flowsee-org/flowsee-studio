@@ -24,7 +24,7 @@ export default function TaskRequestModal({ projects, onClose, onSaved }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    loadTeamMembers().then((all) => {
+    loadTeamMembers({ includeEmployees: user?.role === 'superadmin' }).then((all) => {
       // Only other members can receive a request.
       setMembers(all.filter((m) => m.name !== userName && m.email !== user?.email));
     });

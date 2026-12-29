@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Bell, Check, MessageSquare, Calendar, ClipboardList, DollarSign, User } from 'lucide-react';
 import { useNotifications } from '@/lib/NotificationContext';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
@@ -68,6 +69,7 @@ function NotificationRow({ notification, archived, onOpen, onShown, getTimeAgo }
 }
 
 export default function NotificationCenter() {
+  const navigate = useNavigate();
   const { notifications, unreadCount, loading, markAsRead, markAllAsRead } = useNotifications();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("new");
@@ -76,8 +78,13 @@ export default function NotificationCenter() {
 
   const handleNotificationClick = (notification) => {
     markAsRead(notification.id);
-    if (notification.link) {
-      window.location.href = notification.link;
+    const link = typeof notification.link === 'string' ? notification.link.trim() : '';
+    if (link) {
+      if (/^https?:\/\//i.test(link)) {
+        window.open(link, '_blank', 'noopener,noreferrer');
+      } else if (link.startsWith('/') && !link.startsWith('//')) {
+        navigate(link);
+      }
     }
     setOpen(false);
   };

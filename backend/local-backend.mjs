@@ -1,5 +1,8 @@
 import {
+  createCipheriv,
+  createDecipheriv,
   createHmac,
+  hkdfSync,
   randomBytes,
   scryptSync,
   timingSafeEqual,
@@ -52,6 +55,7 @@ const KNOWN_ENTITIES = [
   "AccountingPeriodLock",
   "BlogCategory",
   "BlogPost",
+  "Comment",
   "Customer",
   "Document",
   "Employee",
@@ -166,6 +170,7 @@ const ENTITY_MODULES = {
   Task: "tasks",
   TaskTemplate: "tasks",
   Tag: "tasks",
+  Comment: "tasks",
   SiteProject: "site-content",
   BlogPost: "blog-content",
   BlogCategory: "blog-content",
@@ -212,6 +217,121 @@ function logVaultAccess(u, action, entityName, rec, extra = {}) {
     details: extra.details || "",
     created_date: new Date().toISOString(),
   });
+}
+
+// --------------------------------------------------------- vault encryption
+const VAULT_ENC_PREFIX = "enc:v1:";
+const VAULT_HKDF_SALT = Buffer.from("flowsee-studio-vault-salt-v1", "utf8");
+const VAULT_HKDF_INFO = Buffer.from("vault-value-aes-256-gcm-v1", "utf8");
+
+function getVaultKey() {
+  const master = process.env.STUDIO_VAULT_KEY || db.secret;
+  return Buffer.from(hkdfSync("sha256", Buffer.from(String(master), "utf8"), VAULT_HKDF_SALT, VAULT_HKDF_INFO, 32));
+}
+function isEncryptedVaultValue(value) {
+  return typeof value === "string" && value.startsWith(VAULT_ENC_PREFIX);
+}
+function encryptVaultValue(plaintext) {
+  if (plaintext === undefined || plaintext === null) return plaintext;
+  const str = String(plaintext);
+  if (str.length === 0) return "";
+  if (isEncryptedVaultValue(str)) return str;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", getVaultKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(str, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${VAULT_ENC_PREFIX}${iv.toString("base64url")}:${tag.toString("base64url")}:${ciphertext.toString("base64url")}`;
+}
+function decryptVaultValue(stored) {
+  if (stored === undefined || stored === null || stored === "") return "";
+  const str = String(stored);
+  // Backward-compatible read for legacy plaintext records written before encryption at rest.
+  if (!isEncryptedVaultValue(str)) return str;
+  const parts = str.slice(VAULT_ENC_PREFIX.length).split(":");
+  if (parts.length !== 3) {
+    throw Object.assign(new Error("Corrupted encrypted vault value"), { status: 500 });
+  }
+  const [ivB64, tagB64, ctB64] = parts;
+  const iv = Buffer.from(ivB64, "base64url");
+  const tag = Buffer.from(tagB64, "base64url");
+  const ciphertext = Buffer.from(ctB64, "base64url");
+  if (iv.length !== 12 || tag.length !== 16) {
+    throw Object.assign(new Error("Corrupted encrypted vault value"), { status: 500 });
+  }
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", getVaultKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+  } catch {
+    throw Object.assign(new Error("Failed to decrypt vault value"), { status: 500 });
+  }
+}
+function hasStoredVaultValue(rec) {
+  return Boolean(rec && rec.value !== undefined && rec.value !== null && String(rec.value).length > 0);
+}
+function redactVaultRecord(rec) {
+  if (!rec) return rec;
+  const { value: _secret, ...rest } = rec;
+  return { ...rest, has_value: hasStoredVaultValue(rec) };
+}
+function revealVaultRecord(rec) {
+  if (!rec) return rec;
+  const hasValue = hasStoredVaultValue(rec);
+  return { ...rec, value: hasValue ? decryptVaultValue(rec.value) : "", has_value: hasValue };
+}
+
+// ------------------------------------------------ notification recipient helper
+function normalizeIdentityKey(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .replace(/[\u200c\u200d\u200e\u200f\ufeff]/g, "")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa-IR");
+}
+function resolveAssigneeUserIds(assignees) {
+  const list = Array.isArray(assignees) ? assignees : (assignees ? [assignees] : []);
+  const ids = new Set();
+  const activeUsers = db.users.filter((u) => !u.deleted_at && u.is_active !== false);
+  for (const raw of list) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const lowerEmail = trimmed.toLowerCase();
+    const normName = normalizeIdentityKey(trimmed);
+    const match =
+      activeUsers.find((u) => u.id === trimmed) ||
+      activeUsers.find((u) => String(u.email || "").trim().toLowerCase() === lowerEmail) ||
+      activeUsers.find((u) => {
+        const uName = normalizeIdentityKey(u.full_name || u.name);
+        return uName && uName === normName;
+      });
+    if (match) ids.add(match.id);
+  }
+  return [...ids];
+}
+function emitTaskAssignmentNotifications(task, actor, recipientIds, nowIso) {
+  if (!recipientIds.length) return;
+  const notifStore = db.entities["Notification"] ||= [];
+  for (const uid of recipientIds) {
+    if (uid === actor.id) continue;
+    notifStore.push({
+      id: randomId("notif"),
+      user_id: uid,
+      created_by_id: actor.id,
+      created_by: actor.email,
+      title: "تسک جدید",
+      message: `${actor.full_name || actor.email} تسک "${task.title || ""}" را به شما اختصاص داد`,
+      type: "task_assigned",
+      entity_type: "Task",
+      entity_id: task.id,
+      read: false,
+      link: "/tasks",
+      created_date: nowIso,
+    });
+  }
 }
 
 function saveDb() {
@@ -611,8 +731,8 @@ export async function handleRequest(req, res) {
       const email = String(body.user_email || "").trim().toLowerCase();
       const role = ["user", "admin", "superadmin"].includes(body.role) ? body.role : "user";
       if (!email) return error(res, 400, "Email is required");
-      if (role === "superadmin" && u.role !== "superadmin")
-        return error(res, 403, "Only a superadmin can create another superadmin");
+      if ((role === "superadmin" || role === "admin") && u.role !== "superadmin")
+        return error(res, 403, "Only a superadmin can assign admin or superadmin roles");
       const now = new Date().toISOString();
       const existingUser = findUserByEmail(email);
       if (existingUser && !existingUser.deleted_at && existingUser.is_active !== false)
@@ -755,7 +875,10 @@ export async function handleRequest(req, res) {
         created_date: new Date().toISOString(),
       });
       saveDb();
-      return sendJson(res, 200, { success: true, record: isUserEntity ? publicUser(rec) : rec });
+      return sendJson(res, 200, {
+        success: true,
+        record: isUserEntity ? publicUser(rec) : (VAULT_ENTITIES.has(entityName) ? redactVaultRecord(rec) : rec),
+      });
     }
 
     // --- Entities ----------------------------------------------------------
@@ -787,22 +910,26 @@ export async function handleRequest(req, res) {
       }
       const store = isUserEntity ? db.users : (db.entities[entityName] ||= []);
 
-      const sanitize = isUserEntity ? publicUser : (r) => r;
+      const sanitize = isUserEntity ? publicUser : (vaultEntity ? redactVaultRecord : (r) => r);
       if (method === "GET") {
         if (recordId) {
           const rec = store.find((r) => r.id === recordId && !r.deleted_at);
           if (!rec) return error(res, 404, `${entityName} not found`);
           if (entityName === "ActivityLog" && !activityLogVisibleTo(u, rec)) return error(res, 403, 'Forbidden');
-          if (!manager && ['LeaveRequest', 'Notification'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id && rec.employee_id !== u.id) return error(res, 403, 'Forbidden');
+          if (entityName === 'Notification' && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
+          if (!manager && entityName === 'LeaveRequest' && rec.created_by_id !== u.id && rec.user_id !== u.id && rec.employee_id !== u.id) return error(res, 403, 'Forbidden');
           if (vaultEntity) {
+            const revealed = revealVaultRecord(rec);
             logVaultAccess(u, "read", entityName, rec);
             saveDb();
+            return sendJson(res, 200, revealed);
           }
           return sendJson(res, 200, sanitize(rec));
         }
         let out = [...store];
         if (entityName === "ActivityLog" && u.role !== "superadmin") out = out.filter((r) => activityLogVisibleTo(u, r));
-        if (!manager && ['LeaveRequest', 'Notification'].includes(entityName)) out = out.filter(r => r.created_by_id === u.id || r.user_id === u.id || r.employee_id === u.id);
+        if (entityName === 'Notification') out = out.filter((r) => r.user_id === u.id);
+        if (!manager && entityName === 'LeaveRequest') out = out.filter(r => r.created_by_id === u.id || r.user_id === u.id || r.employee_id === u.id);
         // Soft-deleted records are hidden from normal reads (delete undo keeps
         // them in the store; see the restore endpoint below). Only managers may
         // ask for the deleted records.
@@ -829,8 +956,9 @@ export async function handleRequest(req, res) {
         if (q) {
           try {
             const query = JSON.parse(q);
+            const entries = Object.entries(query).filter(([key]) => !(vaultEntity && key === "value"));
             out = out.filter((r) =>
-              Object.entries(query).every(([key, value]) => r[key] === value)
+              entries.every(([key, value]) => r[key] === value)
             );
           } catch {
             /* ignore malformed filter */
@@ -842,14 +970,14 @@ export async function handleRequest(req, res) {
         if (limit) out = out.slice(0, limit);
         const fields = url.searchParams.get("fields");
         if (fields) {
-          const keys = fields.split(",").map((k) => k.trim()).filter(Boolean);
+          const keys = fields.split(",").map((k) => k.trim()).filter((k) => k && !(vaultEntity && k === "value"));
           out = out.map((r) => Object.fromEntries(keys.map((k) => [k, r[k]])));
         }
         if (vaultEntity && out.length > 0) {
           logVaultAccess(u, "list", entityName, null, { details: `${out.length} item(s)` });
           saveDb();
         }
-        return sendJson(res, 200, out.map(sanitize));
+        return sendJson(res, 200, fields ? out : out.map(sanitize));
       }
 
       if (method === "POST") {
@@ -878,6 +1006,11 @@ export async function handleRequest(req, res) {
           rec.task_number = `TSK-${String(taskCount + 1).padStart(4, '0')}`;
         }
 
+        // Encrypt vault secret value at rest before persisting.
+        if (vaultEntity && rec.value !== undefined) {
+          rec.value = encryptVaultValue(rec.value);
+        }
+
         store.push(rec);
         if (vaultEntity) logVaultAccess(u, "create", entityName, rec);
 
@@ -895,27 +1028,16 @@ export async function handleRequest(req, res) {
           created_date: now,
         });
 
-        // Create notifications for relevant users
-        if (entityName === "Task" && rec.assignees) {
-          const notifStore = db.entities["Notification"] ||= [];
-          rec.assignees.forEach((assignee) => {
-            notifStore.push({
-              id: randomId("notif"),
-              user_id: assignee, // This should ideally be resolved to user ID
-              title: "تسک جدید",
-              message: `${u.full_name || u.email} تسک "${rec.title}" را به شما اختصاص داد`,
-              type: "task_assigned",
-              entity_type: "Task",
-              entity_id: rec.id,
-              read: false,
-              link: "/tasks",
-              created_date: now,
-            });
-          });
+        // Create notifications for resolved Task assignees (skipping the actor)
+        if (entityName === "Task") {
+          const recipientIds = resolveAssigneeUserIds(
+            Array.isArray(rec.assignees) && rec.assignees.length > 0 ? rec.assignees : (rec.assignee ? [rec.assignee] : [])
+          );
+          emitTaskAssignmentNotifications(rec, u, recipientIds, now);
         }
 
         saveDb();
-        return sendJson(res, 200, rec);
+        return sendJson(res, 200, sanitize(rec));
       }
 
       if (method === "PUT") {
@@ -924,7 +1046,8 @@ export async function handleRequest(req, res) {
         const body = JSON.parse(raw || "{}");
         const rec = store.find((r) => r.id === recordId && !r.deleted_at);
         if (!rec) return error(res, 404, `${entityName} not found`);
-        if (!manager && !isUserEntity && ['LeaveRequest', 'Notification'].includes(entityName) && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
+        if (entityName === 'Notification' && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
+        if (!manager && !isUserEntity && entityName === 'LeaveRequest' && rec.created_by_id !== u.id && rec.user_id !== u.id) return error(res, 403, 'Forbidden');
         // Never let a document overwrite its own identity or audit fields.
         const { id: _id, created_date: _cd, created_by_id: _cbi, ...rest } = body;
         if (isUserEntity) {
@@ -951,19 +1074,49 @@ export async function handleRequest(req, res) {
           if (rest.role !== undefined) {
             if (!['user', 'admin', 'superadmin'].includes(rest.role)) return error(res, 400, 'Invalid role');
             if (rest.role === rec.role) delete rest.role;
-            else if (rec.role === 'superadmin' || (rest.role === 'superadmin' && u.role !== 'superadmin')) return error(res, 403, 'Cannot change role');
+            else if (
+              rec.role === 'superadmin' ||
+              (u.role !== 'superadmin' && (rec.role === 'admin' || rest.role === 'admin' || rest.role === 'superadmin'))
+            ) {
+              return error(res, 403, 'Cannot change role');
+            }
           }
+          const roleChanging = Boolean(rest.role && rest.role !== rec.role);
           if (rest.module_access !== undefined) {
             const clean = sanitizeModuleAccess(rest.module_access, u);
             if (clean === null) return error(res, 400, 'module_access must be an array');
-            rest.module_access = clean;
+            // Preserve existing modules the non-superadmin actor cannot grant or manage,
+            // so editing a user never silently strips hidden/ungrantable permissions.
+            if (!roleChanging && u.role !== 'superadmin' && Array.isArray(rec.module_access)) {
+              const preserved = rec.module_access
+                .map((id) => String(id))
+                .filter((id) => {
+                  const def = MODULE_DEFINITIONS[id];
+                  return def && (def.superadminOnly || def.roleOnly || !canAccessModule(u, id));
+                });
+              rest.module_access = [...new Set([...preserved, ...clean])];
+            } else {
+              rest.module_access = clean;
+            }
           }
           if (rest.module_sub_access !== undefined) {
             const cleanSub = sanitizeModuleSubAccess(rest.module_sub_access, u);
             if (cleanSub === null) return error(res, 400, 'module_sub_access must be an object');
-            rest.module_sub_access = cleanSub;
+            if (!roleChanging && u.role !== 'superadmin' && rec.module_sub_access && typeof rec.module_sub_access === 'object') {
+              const preservedSub = {};
+              for (const [moduleId, sections] of Object.entries(rec.module_sub_access)) {
+                const def = MODULE_DEFINITIONS[moduleId];
+                if (!def || !Array.isArray(sections) || sections.length === 0) continue;
+                if (def.superadminOnly || def.roleOnly || !canAccessModule(u, moduleId)) {
+                  preservedSub[moduleId] = sections;
+                }
+              }
+              rest.module_sub_access = { ...preservedSub, ...cleanSub };
+            } else {
+              rest.module_sub_access = cleanSub;
+            }
           }
-          if (rest.role && rest.role !== rec.role) {
+          if (roleChanging) {
             if (rest.module_access === undefined) rest.module_access = defaultModuleAccessForRole(rest.role);
             rest.module_sub_access = rest.module_sub_access || {};
           }
@@ -977,14 +1130,45 @@ export async function handleRequest(req, res) {
           if (rest.force_logout) rec.session_version = (rec.session_version || 0) + 1;
         }
 
+        // Preserve existing vault secret when value is omitted; always encrypt at rest.
+        if (vaultEntity) {
+          delete rest.has_value;
+          if (rest.value === undefined) {
+            if (hasStoredVaultValue(rec) && !isEncryptedVaultValue(rec.value)) {
+              rec.value = encryptVaultValue(rec.value);
+            }
+          } else if (rest.value === null) {
+            delete rest.value;
+          } else {
+            rest.value = encryptVaultValue(rest.value);
+          }
+        }
+
+        // Capture previous task assignees before mutating so we can notify newly added ones.
+        const prevTaskAssigneeIds = entityName === "Task"
+          ? new Set(resolveAssigneeUserIds(
+              Array.isArray(rec.assignees) && rec.assignees.length > 0 ? rec.assignees : (rec.assignee ? [rec.assignee] : [])
+            ))
+          : null;
+
         // Track what changed for activity log
         const oldValues = {};
         Object.keys(rest).forEach(key => {
           if (rec[key] !== rest[key]) oldValues[key] = rec[key];
         });
 
-        Object.assign(rec, rest, { updated_date: new Date().toISOString() });
+        const nowIso = new Date().toISOString();
+        Object.assign(rec, rest, { updated_date: nowIso });
         if (vaultEntity) logVaultAccess(u, "update", entityName, rec);
+
+        // Notify newly added Task assignees on PUT
+        if (entityName === "Task" && prevTaskAssigneeIds) {
+          const nextAssigneeIds = resolveAssigneeUserIds(
+            Array.isArray(rec.assignees) && rec.assignees.length > 0 ? rec.assignees : (rec.assignee ? [rec.assignee] : [])
+          );
+          const addedAssigneeIds = nextAssigneeIds.filter((uid) => !prevTaskAssigneeIds.has(uid));
+          emitTaskAssignmentNotifications(rec, u, addedAssigneeIds, nowIso);
+        }
 
         // Log activity
         const logStore = db.entities["ActivityLog"] ||= [];
@@ -998,7 +1182,7 @@ export async function handleRequest(req, res) {
           entity_id: rec.id,
           entity_title: rec.title || rec.name || "مورد",
           details: `${u.full_name || u.email} ${entityName} "${rec.title || rec.name || rec.id}" را ${action === "status_change" ? "تغییر وضعیت داد" : "ویرایش کرد"}`,
-          created_date: new Date().toISOString(),
+          created_date: nowIso,
         });
 
         saveDb();
@@ -1016,6 +1200,7 @@ export async function handleRequest(req, res) {
         const i = store.findIndex((r) => r.id === recordId);
         if (i === -1) return error(res, 404, `${entityName} not found`);
         const deleted = store[i];
+        if (entityName === 'Notification' && deleted.user_id !== u.id) return error(res, 403, 'Forbidden');
         if (!manager && !isUserEntity && !vaultEntity && deleted.created_by_id !== u.id) return error(res, 403, 'Forbidden');
         if (isUserEntity) {
           if (deleted.id === u.id) return error(res, 400, "Cannot delete your own account");
@@ -1079,7 +1264,8 @@ export async function handleRequest(req, res) {
       } else if (!hasEntityAccess(u, entityName)) {
         return error(res, 403, 'Forbidden');
       }
-      const store = isUserEntity ? db.users.map(publicUser) : db.entities[entityName] || [];
+      const rawStore = isUserEntity ? db.users.map(publicUser) : db.entities[entityName] || [];
+      const store = VAULT_ENTITIES.has(entityName) ? rawStore.map(redactVaultRecord) : rawStore;
       if (VAULT_ENTITIES.has(entityName)) {
         logVaultAccess(u, 'export', entityName, { id: null, title: `${store.length} item(s)` });
         saveDb();

@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -147,9 +147,16 @@ test('RBAC matrix: deny-by-default modules, superadmin-only areas, shared vault 
     const list = await call(`${base}/entities/User/${staffUser.id}`, 'GET', undefined, owner);
     assert.deepEqual([...list.data.module_access].sort(), ['dashboard', 'passwords', 'tasks']);
   }
-  // A limited admin cannot delegate modules they themselves no longer have.
+  // A limited admin cannot grant modules they themselves lack, yet editing a user
+  // must preserve modules the user already has that the admin cannot manage.
   await setAccess(adminUser.id, ['dashboard', 'tasks'], owner);
-  await setAccess(staffUser.id, ['dashboard', 'passwords'], admin);
+  await setAccess(staffUser.id, ['dashboard', 'blog-content'], admin);
+  {
+    const list = await call(`${base}/entities/User/${staffUser.id}`, 'GET', undefined, owner);
+    assert.deepEqual([...list.data.module_access].sort(), ['dashboard', 'passwords'], 'passwords preserved and blog-content denied');
+  }
+  // Superadmin may still explicitly revoke passwords.
+  await setAccess(staffUser.id, ['dashboard'], owner);
   {
     const list = await call(`${base}/entities/User/${staffUser.id}`, 'GET', undefined, owner);
     assert.deepEqual(list.data.module_access, ['dashboard']);
@@ -157,12 +164,22 @@ test('RBAC matrix: deny-by-default modules, superadmin-only areas, shared vault 
   // Restore admin defaults for the remaining checks.
   await setAccess(adminUser.id, ['dashboard', 'tasks', 'projects', 'meetings', 'leave-requests', 'passwords', 'documents', 'website-messages', 'site-content', 'blog-content'], owner);
 
-  // --- Shared password vault + access audit log -------------------------------
+  // --- Shared password vault + access audit log + AES-256-GCM at rest ---------
   const adminSecret = await call(`${base}/entities/Password`, 'POST', {
     title: 'Team mail', username: 'team@example.test', value: 'super-secret', type: 'password',
   }, admin);
   assert.equal(adminSecret.status, 200);
   const secretId = adminSecret.data.id;
+  assert.equal(Object.hasOwn(adminSecret.data, 'value'), false, 'POST response omits raw secret value');
+  assert.equal(adminSecret.data.has_value, true);
+
+  // Verify ciphertext at rest in db.json (AES-256-GCM tagged format enc:v1:...)
+  const dbPath = join(process.env.STUDIO_DATA_DIR, 'db.json');
+  const rawDbAfterPost = JSON.parse(readFileSync(dbPath, 'utf8'));
+  const storedSecret = rawDbAfterPost.entities.Password.find((p) => p.id === secretId);
+  assert.equal(typeof storedSecret.value, 'string');
+  assert.equal(storedSecret.value.startsWith('enc:v1:'), true, 'secret is encrypted at rest with enc:v1:');
+  assert.equal(storedSecret.value.includes('super-secret'), false, 'plaintext secret is not persisted');
 
   // staff currently has only module_access ["dashboard"] -> vault denied.
   assert.equal((await call(`${base}/entities/Password`, 'GET', undefined, staff)).status, 403);
@@ -173,17 +190,33 @@ test('RBAC matrix: deny-by-default modules, superadmin-only areas, shared vault 
   await setAccess(staffUser.id, ['dashboard', 'tasks', 'passwords'], owner);
   const sharedList = await call(`${base}/entities/Password`, 'GET', undefined, staff);
   assert.equal(sharedList.status, 200);
-  assert.equal(sharedList.data.some((p) => p.id === secretId), true, 'team-shared vault lists admin-created secret');
-  // Reading a single record logs a "read" entry.
+  const listedEntry = sharedList.data.find((p) => p.id === secretId);
+  assert.ok(listedEntry, 'team-shared vault lists admin-created secret');
+  assert.equal(Object.hasOwn(listedEntry, 'value'), false, 'list GET hides raw value');
+  assert.equal(listedEntry.has_value, true);
+  // Attempting to select value via ?fields=value still omits it.
+  const fieldList = await call(`${base}/entities/Password?fields=id,value`, 'GET', undefined, staff);
+  assert.equal(fieldList.status, 200);
+  assert.equal(Object.hasOwn(fieldList.data[0], 'value'), false);
+  // Reading a single record decrypts plaintext and logs a "read" entry.
   const single = await call(`${base}/entities/Password/${secretId}`, 'GET', undefined, staff);
   assert.equal(single.status, 200);
   assert.equal(single.data.value, 'super-secret');
+  assert.equal(single.data.has_value, true);
   // Reveal and copy are logged through the vault endpoint.
   assert.equal((await call(`${base}/vault/access`, 'POST', { entity_type: 'Password', entity_id: secretId, action: 'reveal', field: 'value' }, staff)).status, 200);
   assert.equal((await call(`${base}/vault/access`, 'POST', { entity_type: 'Password', entity_id: secretId, action: 'copy', field: 'value' }, staff)).status, 200);
   assert.equal((await call(`${base}/vault/access`, 'POST', { entity_type: 'Salary', entity_id: secretId, action: 'reveal' }, staff)).status, 400);
-  // Shared vault allows any authorized user to update/delete entries.
-  assert.equal((await call(`${base}/entities/Password/${secretId}`, 'PUT', { notes: 'updated by staff' }, staff)).status, 200);
+  // Shared vault allows any authorized user to update metadata WITHOUT losing the stored secret.
+  const metaUpdate = await call(`${base}/entities/Password/${secretId}`, 'PUT', { notes: 'updated by staff' }, staff);
+  assert.equal(metaUpdate.status, 200);
+  assert.equal(Object.hasOwn(metaUpdate.data, 'value'), false);
+  assert.equal((await call(`${base}/entities/Password/${secretId}`, 'GET', undefined, staff)).data.value, 'super-secret');
+  // Export CSV redacts secret value.
+  const csvRes = await call(`${base}/export/Password`, 'GET', undefined, admin);
+  assert.equal(csvRes.status, 200);
+  assert.equal(csvRes.data.includes('super-secret'), false, 'CSV export does not expose plaintext secret');
+  assert.equal(csvRes.data.includes('enc:v1:'), false, 'CSV export does not expose raw ciphertext');
   // Documents module is still denied.
   assert.equal((await call(`${base}/entities/Document`, 'GET', undefined, staff)).status, 403);
 
@@ -211,11 +244,68 @@ test('RBAC matrix: deny-by-default modules, superadmin-only areas, shared vault 
   assert.equal((await call(`${base}/entities/ActivityLog/nope/restore`, 'POST', {}, owner)).status, 403);
   assert.equal((await call(`${base}/entities/VaultAccessLog/nope/restore`, 'POST', {}, owner)).status, 403);
 
+  // --- Notification scoping, assignee resolution & PUT notifications ----------
+  // Create a task assigned by display name (matching TaskForm behavior) to staff + actor (owner).
+  const assignedTask = await call(`${base}/entities/Task`, 'POST', {
+    title: 'Scoped Notif Task',
+    assignees: [staffUser.full_name, ownerLogin.user.full_name],
+  }, owner);
+  assert.equal(assignedTask.status, 200);
+
+  const staffNotifs = await call(`${base}/entities/Notification`, 'GET', undefined, staff);
+  assert.equal(staffNotifs.status, 200);
+  const taskNotif = staffNotifs.data.find((n) => n.entity_id === assignedTask.data.id);
+  assert.ok(taskNotif, 'staff receives task notification resolved by display name');
+  assert.equal(taskNotif.user_id, staffUser.id, 'notification user_id stores real user.id, not raw name');
+  assert.equal(taskNotif.created_by_id, ownerLogin.user.id, 'notification includes created_by_id');
+
+  // Neither admin nor superadmin should see staff's notification!
+  const ownerNotifs = await call(`${base}/entities/Notification`, 'GET', undefined, owner);
+  assert.equal(ownerNotifs.status, 200);
+  assert.equal(ownerNotifs.data.some((n) => n.entity_id === assignedTask.data.id), false, 'superadmin does not receive other user notification or self-assignment notification');
+  const adminNotifs = await call(`${base}/entities/Notification`, 'GET', undefined, admin);
+  assert.equal(adminNotifs.status, 200);
+  assert.equal(adminNotifs.data.some((n) => n.entity_id === assignedTask.data.id), false, 'admin does not receive other user notification');
+
+  // Single GET / PUT / DELETE on another user's notification must be 403 even for superadmin.
+  assert.equal((await call(`${base}/entities/Notification/${taskNotif.id}`, 'GET', undefined, owner)).status, 403);
+  assert.equal((await call(`${base}/entities/Notification/${taskNotif.id}`, 'PUT', { read: true }, owner)).status, 403);
+  assert.equal((await call(`${base}/entities/Notification/${taskNotif.id}`, 'DELETE', undefined, owner)).status, 403);
+  // Staff can read and mark their own notification as read.
+  assert.equal((await call(`${base}/entities/Notification/${taskNotif.id}`, 'PUT', { read: true }, staff)).status, 200);
+
+  // Adding a NEW assignee on Task PUT sends a notification only to the newly added user.
+  const putAssign = await call(`${base}/entities/Task/${assignedTask.data.id}`, 'PUT', {
+    assignees: [staffUser.full_name, adminUser.email],
+  }, owner);
+  assert.equal(putAssign.status, 200);
+  const adminNotifsAfterPut = await call(`${base}/entities/Notification`, 'GET', undefined, admin);
+  assert.equal(adminNotifsAfterPut.data.filter((n) => n.entity_id === assignedTask.data.id).length, 1, 'newly added assignee resolved by email receives notification on PUT');
+  const staffNotifsAfterPut = await call(`${base}/entities/Notification`, 'GET', undefined, staff);
+  assert.equal(staffNotifsAfterPut.data.filter((n) => n.entity_id === assignedTask.data.id).length, 1, 'existing assignee is not duplicated on PUT');
+
+  // --- Comment entity (tasks-gated) -------------------------------------------
+  const commentCreate = await call(`${base}/entities/Comment`, 'POST', {
+    entity_type: 'task', entity_id: assignedTask.data.id, text: 'Looks good', author_name: 'Staff',
+  }, staff);
+  assert.equal(commentCreate.status, 200);
+  const commentList = await call(`${base}/entities/Comment?q=${encodeURIComponent(JSON.stringify({ entity_type: 'task', entity_id: assignedTask.data.id }))}`, 'GET', undefined, staff);
+  assert.equal(commentList.status, 200);
+  assert.equal(commentList.data.length, 1);
+  // Revoking tasks module blocks Comment access.
+  await setAccess(staffUser.id, ['dashboard'], owner);
+  assert.equal((await call(`${base}/entities/Comment`, 'GET', undefined, staff)).status, 403);
+  await setAccess(staffUser.id, ['dashboard', 'tasks'], owner);
+
   // --- Role / account escalation guards ---------------------------------------
   assert.equal((await call(`${base}/entities/User/${adminUser.id}`, 'PUT', { role: 'superadmin' }, admin)).status, 403);
   assert.equal((await call(`${base}/entities/User/${staffUser.id}`, 'PUT', { role: 'superadmin' }, admin)).status, 403);
-  assert.equal((await call(`${base}/entities/User/${staffUser.id}`, 'PUT', { role: 'admin' }, admin)).status, 200);
-  // That promoted account is now an admin; the promoting admin may no longer modify it.
+  // Only superadmin can promote a user to admin.
+  assert.equal((await call(`${base}/entities/User/${staffUser.id}`, 'PUT', { role: 'admin' }, admin)).status, 403);
+  assert.equal((await call(`${base}/runtime/users/invite-user`, 'POST', { user_email: 'new-admin@example.test', role: 'admin' }, admin)).status, 403);
+  // Superadmin CAN promote user -> admin and demote back -> user.
+  assert.equal((await call(`${base}/entities/User/${staffUser.id}`, 'PUT', { role: 'admin' }, owner)).status, 200);
+  // A promoted admin cannot be edited or demoted by another regular admin.
   assert.equal((await call(`${base}/entities/User/${staffUser.id}`, 'PUT', { full_name: 'Hijack' }, admin)).status, 403);
   assert.equal((await call(`${base}/entities/User/${staffUser.id}`, 'PUT', { role: 'user' }, admin)).status, 403);
   // Restore staff back to user via superadmin.
@@ -270,4 +360,42 @@ test('RBAC matrix: deny-by-default modules, superadmin-only areas, shared vault 
   const refreshed = await call(`${base}/entities/User/${staffUser.id}`, 'GET', undefined, admin);
   assert.equal(refreshed.data.position, 'Developer');
   assert.deepEqual(refreshed.data.skills, ['React']);
+});
+
+test('Vault legacy plaintext backward-compatible read and re-encryption on update', async () => {
+  const ownerLogin = await login('owner@example.test', 'test-password-12345');
+  const owner = ownerLogin.access_token;
+
+  // Inject a legacy plaintext record via restore (mimicking pre-encryption db.json).
+  const legacyPayload = {
+    entities: {
+      Document: [{ id: 'doc_legacy_plain', title: 'Legacy Note', value: 'old-plain-value', type: 'document', created_by_id: ownerLogin.user.id }],
+    },
+  };
+  const form = new FormData();
+  form.append('file', new Blob([JSON.stringify(legacyPayload)], { type: 'application/json' }), 'legacy.json');
+  const restoreRes = await fetch(origin + `${base}/restore`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner}` },
+    body: form,
+  });
+  assert.equal(restoreRes.status, 200);
+
+  // Single-record read decrypts/returns legacy plaintext seamlessly.
+  const readPlain = await call(`${base}/entities/Document/doc_legacy_plain`, 'GET', undefined, owner);
+  assert.equal(readPlain.status, 200);
+  assert.equal(readPlain.data.value, 'old-plain-value');
+  assert.equal(readPlain.data.has_value, true);
+
+  // Updating metadata without sending value re-encrypts the stored secret at rest.
+  const updateRes = await call(`${base}/entities/Document/doc_legacy_plain`, 'PUT', { notes: 'touched' }, owner);
+  assert.equal(updateRes.status, 200);
+  const disk = JSON.parse(readFileSync(join(process.env.STUDIO_DATA_DIR, 'db.json'), 'utf8'));
+  const docOnDisk = disk.entities.Document.find((d) => d.id === 'doc_legacy_plain');
+  assert.equal(docOnDisk.value.startsWith('enc:v1:'), true, 'legacy plaintext re-encrypted on update');
+  assert.equal(docOnDisk.value.includes('old-plain-value'), false);
+
+  // Reading again still returns the original secret accurately.
+  const readAfter = await call(`${base}/entities/Document/doc_legacy_plain`, 'GET', undefined, owner);
+  assert.equal(readAfter.data.value, 'old-plain-value');
 });

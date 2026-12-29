@@ -61,7 +61,7 @@ function emptyGoal() {
 }
 
 export default function Goals() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isSuperadmin } = useAuth();
   const [goals, setGoals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -91,7 +91,7 @@ export default function Goals() {
   const { deleteWithUndo } = useDeleteUndo("Goal", (id) => studio.entities.Goal.delete(id), load);
 
   const loadMembers = async () => {
-    const members = await loadTeamMembers();
+    const members = await loadTeamMembers({ includeEmployees: isSuperadmin });
     setTeamMembers(members);
   };
 

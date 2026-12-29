@@ -6,7 +6,7 @@ Self-hosted React frontend and Node backend. No hosted application SDK, remote a
 
 Use Node 22.12+ and npm. Run `npm ci`, copy `.env.example` to `.env`, and set a unique administrator email and password (at least 12 characters). Run `npm run dev` and open the Vite URL. Vite loads `.env`; the backend reads server settings through the configuration below. Alternatively set environment variables in your shell.
 
-For the standalone application: `npm run build`, then `npm start`. Open http://127.0.0.1:3000. This serves both the compiled frontend and `/api` from one process. `npm run preview` is only a static frontend preview and does not run the API.
+For the standalone application: `npm run build`, then `npm start`. Open http://127.0.0.1:3010. This serves both the compiled frontend and `/api` from one process. `npm run preview` is only a static frontend preview and does not run the API.
 
 The administrator is created only when the database is empty. Registration is disabled by default; administrators can invite members and set their initial password. There are no demo accounts or Google login impersonation. Google OAuth is not implemented in this standalone version; use local email/password accounts.
 
@@ -22,9 +22,9 @@ The administrator is created only when the database is empty. Registration is di
 
 ## Deployment
 
-Build and run the standalone server behind your HTTPS reverse proxy. Proxy the entire Studio origin to `127.0.0.1:3000` (including `/api`). Set `STUDIO_PUBLIC_URL` to the public origin for reset links and use a persistent `STUDIO_DATA_DIR` outside release directories. Restrict permissions on that directory and `.env` to the service account.
+Build and run the standalone server behind your HTTPS reverse proxy. Proxy the entire Studio origin to `127.0.0.1:3010` (including `/api`). Set `STUDIO_PUBLIC_URL` to the public origin for reset links and use a persistent `STUDIO_DATA_DIR` outside release directories. Restrict permissions on that directory and `.env` to the service account.
 
-The production workflow runs `ops/deploy-preview.sh`. It builds a release, ensures the persistent `flowsee-studio-api.service` is listening on localhost:3000, then verifies the public `/api/health` endpoint before accepting the release. Nginx must proxy `/api/` to that port. A static HTML health check alone does not verify login.
+The production workflow runs `ops/deploy-preview.sh`. It builds a release, ensures the persistent `flowsee-studio-api.service` is listening on localhost:3010, then verifies the public `/api/health` endpoint before accepting the release. Nginx must proxy `/api/` to that port. A static HTML health check alone does not verify login.
 
 `ops/ensure-api.sh` requires the existing user database and backs up its directory before configuring the service. It preserves accounts, passwords and the session secret; it refuses to create a blank replacement. It uses `STUDIO_DATA_DIR` from the existing `.env`, defaulting to `/var/www/flowsee-studio/.local`. The dedicated service user owns only its data directory. This deploy does not delete other applications' releases, clear Laravel caches, restart PHP, or clean shared temporary files.
 

@@ -111,7 +111,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
   }, []);
 
   useEffect(() => {
-    loadTeamMembers().then((members) => setEmployees(filterAssignees(members)));
+    loadTeamMembers({ includeEmployees: user?.role === 'superadmin' }).then((members) => setEmployees(filterAssignees(members)));
     if (task) {
       const initialForm = {
         ...task,

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { studio } from "@/api/studioClient";
 import { X, UserMinus } from "lucide-react";
 import { loadTeamMembers } from "@/lib/teamMembers";
+import { useAuth } from "@/lib/AuthContext";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import SelectControl from "@/components/ui/SelectControl";
 import { toast } from "@/components/ui/use-toast";
@@ -11,6 +12,7 @@ function createEmptyProjectForm() {
 }
 
 export default function ProjectForm({ editProject, isOpen = true, onClose, onSaved }) {
+  const { isSuperadmin } = useAuth();
   const [form, setForm] = useState(
     editProject || createEmptyProjectForm()
   );
@@ -21,11 +23,11 @@ export default function ProjectForm({ editProject, isOpen = true, onClose, onSav
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    loadTeamMembers()
+    loadTeamMembers({ includeEmployees: isSuperadmin })
       .then((loadedMembers) => { if (active) setMembers(loadedMembers); })
       .catch((error) => { console.error("Could not load project members", error); if (active) setMembers([]); });
     return () => { active = false; };
-  }, [isOpen]);
+  }, [isOpen, isSuperadmin]);
 
   const toggleMember = (name) => {
     const current = form.members || [];

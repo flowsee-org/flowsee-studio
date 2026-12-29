@@ -3,6 +3,7 @@ import { studio } from "@/api/studioClient";
 import { CalendarDays, Check, CheckCircle2, Circle, CircleDot, Clock3, Flag, FolderKanban, ListChecks, MoreHorizontal, Plus, Repeat2, Tag, UserRound, X, RotateCcw } from "lucide-react";
 import PersianDatePicker from "@/components/PersianDatePicker";
 import { loadTeamMembers, filterAssignees } from "@/lib/teamMembers";
+import { useAuth } from "@/lib/AuthContext";
 import SubtaskList from "./SubtaskList";
 import { toast } from "@/components/ui/use-toast";
 import SelectControl from "@/components/ui/SelectControl";
@@ -106,6 +107,7 @@ function PropertyChip({ icon: Icon, label, value, children, contentClassName = "
 }
 
 export default function TaskForm({ projects, editTask, isOpen = true, onClose, onSaved }) {
+  const { isSuperadmin } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [createdProjects, setCreatedProjects] = useState([]);
   const [form, setForm] = useState(() => getInitialForm(editTask));
@@ -251,12 +253,12 @@ export default function TaskForm({ projects, editTask, isOpen = true, onClose, o
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    loadTeamMembers()
+    loadTeamMembers({ includeEmployees: isSuperadmin })
       .then((members) => { if (active) setEmployees(filterAssignees(members)); })
       .catch((error) => { console.error("Could not load task assignees", error); if (active) setEmployees([]); })
       .finally(() => { if (active) setMembersLoading(false); });
     return () => { active = false; };
-  }, [isOpen]);
+  }, [isOpen, isSuperadmin]);
 
   const toggleAssignee = (name) => {
     const current = form.assignees || [];

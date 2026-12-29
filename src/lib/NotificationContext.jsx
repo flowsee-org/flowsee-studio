@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { studio } from '@/api/studioClient';
+import { useAuth } from '@/lib/AuthContext';
 
 const NotificationContext = createContext();
 
@@ -23,29 +24,54 @@ function dedupeNotifications(items) {
 }
 
 export const NotificationProvider = ({ children }) => {
+  const { user, isAuthenticated, isLoadingAuth } = useAuth();
+  const userId = isAuthenticated ? user?.id || null : null;
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async (isCancelled) => {
+    if (!userId) {
+      setNotifications([]);
+      setUnreadCount(0);
+      setLoading(false);
+      return;
+    }
     try {
       const data = await studio.entities.Notification.list("-created_date", 100);
+      if (isCancelled?.()) return;
       const items = dedupeNotifications(data);
       setNotifications(items);
       setUnreadCount(items.filter((notification) => !notification.read).length);
     } catch (err) {
-      console.error('Failed to load notifications:', err);
+      if (!isCancelled?.()) console.error('Failed to load notifications:', err);
     } finally {
-      setLoading(false);
+      if (!isCancelled?.()) setLoading(false);
     }
-  };
+  }, [userId]);
 
   useEffect(() => {
-    loadNotifications();
-    // Subscribe to real-time updates
-    const unsub = studio.entities.Notification.subscribe(() => loadNotifications());
-    return unsub;
-  }, []);
+    if (isLoadingAuth) return undefined;
+    if (!userId) {
+      setNotifications([]);
+      setUnreadCount(0);
+      setLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setNotifications([]);
+    setUnreadCount(0);
+    setLoading(true);
+    loadNotifications(() => cancelled);
+    // Subscribe to real-time updates only while authenticated
+    const unsub = studio.entities.Notification.subscribe(() => {
+      if (!cancelled) loadNotifications(() => cancelled);
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [userId, isLoadingAuth, loadNotifications]);
 
   const markAsRead = async (notificationId) => {
     const notification = notifications.find(n => n.id === notificationId);
