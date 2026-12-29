@@ -10,6 +10,7 @@ import EmployeeProfile from "@/components/EmployeeProfile";
 import { defaultModuleAccessForRole } from "@/lib/permissions";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";
 import { buildUsersWorkbook, buildTasksWorkbook, buildExpensesAndIncomesWorkbook, downloadWorkbook } from "@/lib/excelExport";
+import { toast } from "@/components/ui/use-toast";
 
 const faNum = (n) => Number(n || 0).toLocaleString("fa-IR");
 
@@ -34,6 +35,7 @@ export default function Admin() {
   const [deactivateTarget, setDeactivateTarget] = useState(null);
   const [forceLogoutTarget, setForceLogoutTarget] = useState(null);
   const [resetPasswordTarget, setResetPasswordTarget] = useState(null);
+  const [roleChangeTarget, setRoleChangeTarget] = useState(null);
 
   useEffect(() => { load(); }, []);
 
@@ -67,7 +69,7 @@ export default function Admin() {
 
   const handleInvite = async () => {
     if (!inviteEmail) return;
-    const roleToAssign = isSuperadmin ? inviteRole : (inviteRole === "superadmin" ? "user" : inviteRole);
+    const roleToAssign = isSuperadmin ? inviteRole : "user";
     setInviting(true);
     setInviteMsg("");
     try {
@@ -85,9 +87,13 @@ export default function Admin() {
     try {
       const updateData = { role: newRole, module_access: defaultModuleAccessForRole(newRole), module_sub_access: {} };
       await studio.entities.User.update(userId, updateData);
+      toast({ title: "نقش کاربر تغییر کرد", description: `دسترسی‌ها به پیش‌فرض نقش «${roleLabel(newRole)}» بازنشانی شد.` });
       load();
     } catch (err) {
       console.error(err);
+      toast({ title: "تغییر نقش ناموفق بود", description: err.message || "دوباره تلاش کنید.", variant: "destructive" });
+    } finally {
+      setRoleChangeTarget(null);
     }
   };
 
@@ -329,7 +335,7 @@ export default function Admin() {
             className="border border-input rounded-xl px-4 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30"
           >
             <option value="user">پرسنل</option>
-            <option value="admin">مدیر</option>
+            {isSuperadmin && <option value="admin">مدیر</option>}
             {isSuperadmin && <option value="superadmin">مدیرعامل</option>}
           </select>
           <button
@@ -439,15 +445,21 @@ export default function Admin() {
                   </div>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-0 w-full sm:w-auto">
-                  {/* Role dropdown - only for accounts the actor may manage */}
-                  {canManageTarget && (
+                  {/* Role dropdown - only superadmin may change roles */}
+                  {isSuperadmin && canManageTarget && (
                     <select
                       value={u.role}
-                      onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                      onChange={(e) => {
+                        const nextRole = e.target.value;
+                        if (nextRole !== u.role) {
+                          setRoleChangeTarget({ user: u, newRole: nextRole });
+                        }
+                      }}
                       className="w-full sm:w-auto border border-input rounded-xl px-3 py-2 text-sm sm:px-2 sm:py-1.5 sm:text-xs bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 shrink-0"
                     >
                       <option value="user">پرسنل</option>
                       <option value="admin">مدیر</option>
+                      <option value="superadmin">مدیرعامل</option>
                     </select>
                   )}
                   {isSuper && isSelf && (
@@ -486,7 +498,7 @@ export default function Admin() {
                     </button>
                   )}
 
-                  {/* Permissions button */}
+                  {/* Permissions button (only for other managed accounts; self opens profile view) */}
                   {(isSelf || canManageTarget) && (
                     <button
                       onClick={() => setProfileFor({
@@ -495,9 +507,9 @@ export default function Admin() {
                         module_access: u.module_access,
                       })}
                       className="w-full sm:w-auto justify-between text-xs text-primary hover:underline flex items-center gap-2 px-3 py-2 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-md hover:bg-primary/5 sm:hover:bg-transparent"
-                      title="مدیریت دسترسی‌ها و پروفایل"
+                      title={isSelf ? "مشاهده و ویرایش پروفایل من" : "مدیریت دسترسی‌ها و پروفایل"}
                     >
-                      <Shield className="w-3.5 h-3.5" /> دسترسی‌ها
+                      <Shield className="w-3.5 h-3.5" /> {isSelf ? "پروفایل" : "دسترسی‌ها"}
                     </button>
                   )}
 
@@ -513,6 +525,16 @@ export default function Admin() {
                 </div>
 
                 {/* ConfirmDialogs */}
+                {roleChangeTarget?.user?.id === u.id && (
+                  <ConfirmDialog
+                    title="تغییر نقش کاربر"
+                    description={`نقش ${u.full_name || u.email} به «${roleLabel(roleChangeTarget.newRole)}» تغییر می‌کند و دسترسی ماژول‌های او به پیش‌فرض نقش جدید بازنشانی می‌شود. آیا مطمئن هستید؟`}
+                    onConfirm={() => handleRoleChange(u.id, roleChangeTarget.newRole)}
+                    onCancel={() => setRoleChangeTarget(null)}
+                    confirmText="تایید تغییر نقش"
+                    variant="default"
+                  />
+                )}
                 {deactivateTarget?.id === u.id && (
                   <ConfirmDialog
                     title="غیرفعال کردن کاربر"

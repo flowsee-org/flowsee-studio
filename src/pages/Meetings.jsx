@@ -138,7 +138,7 @@ export default function Meetings() {
   const { deleteWithUndo } = useDeleteUndo("Meeting", (id) => studio.entities.Meeting.delete(id), load);
 
   const loadCreators = async () => {
-    const members = await loadTeamMembers();
+    const members = await loadTeamMembers({ includeEmployees: user?.role === 'superadmin' });
     const map = {};
     const memberMapLocal = {};
     members.forEach((m) => {

@@ -8,7 +8,6 @@ import { canAccessModule } from "@/lib/permissions";
 
 const roleOptions = [
   { value: "user", label: "پرسنل" },
-  { value: "admin", label: "مدیر" },
 ];
 
 export default function EmployeeForm({ onClose, onSaved, isSuperadmin = false }) {
@@ -31,7 +30,7 @@ export default function EmployeeForm({ onClose, onSaved, isSuperadmin = false })
     try {
       const result = await inviteUser({
         userEmail: form.email.trim(),
-        role: form.role,
+        role: isSuperadmin ? form.role : "user",
         full_name: form.full_name.trim(),
         initial_password: form.initial_password,
       });
@@ -134,6 +133,7 @@ export default function EmployeeForm({ onClose, onSaved, isSuperadmin = false })
               {roleOptions.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
+              {isSuperadmin && <option value="admin">مدیر</option>}
               {isSuperadmin && <option value="superadmin">مدیرعامل</option>}
             </select>
           </div>

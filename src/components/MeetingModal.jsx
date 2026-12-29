@@ -49,7 +49,7 @@ export default function MeetingModal({ onClose, onSaved }) {
   useEffect(() => {
     let active = true;
     Promise.all([
-      loadTeamMembers(),
+      loadTeamMembers({ includeEmployees: user?.role === 'superadmin' }),
       studio.entities.Meeting.list("-created_date").catch(() => []),
     ]).then(([all, history]) => {
       if (!active) return;

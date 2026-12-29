@@ -34,15 +34,19 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
   const initialAccess = Array.isArray(employee.module_access)
     ? employee.module_access
     : defaultModuleAccessForRole(employee.role);
+  const initialSubAccess = typeof employee.module_sub_access === "object" && employee.module_sub_access !== null
+    ? employee.module_sub_access
+    : defaultModuleSubAccess(employee.role);
+  const preservedModules = initialAccess.filter((id) => !grantableIds.has(id));
+  const preservedSubAccess = Object.fromEntries(
+    Object.entries(initialSubAccess).filter(([moduleId, sections]) => !grantableIds.has(moduleId) && Array.isArray(sections) && sections.length > 0)
+  );
+  const hasAnyGrantableSections = grantableModules.some((m) => hasModuleSections(m.id));
   const [form, setForm] = useState({
     full_name: employee.name || "",
     role: employee.role || "user",
     module_access: initialAccess.filter((id) => grantableIds.has(id)),
-    module_sub_access: filterSubAccess(
-      typeof employee.module_sub_access === "object" && employee.module_sub_access !== null
-        ? employee.module_sub_access
-        : defaultModuleSubAccess(employee.role)
-    ),
+    module_sub_access: filterSubAccess(initialSubAccess),
     phone: employee.phone || "",
     profile_image: employee.profile_image || "",
     department: employee.department || "",
@@ -72,9 +76,17 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
         bio: form.bio.trim(),
       };
       if (canManageAccess) {
-        payload.role = isSuperadmin ? form.role : (form.role === "superadmin" ? "user" : form.role);
-        payload.module_access = (form.module_access || []).filter((id) => grantableIds.has(id));
-        payload.module_sub_access = filterSubAccess(form.module_sub_access);
+        const nextRole = isSuperadmin ? form.role : employee.role;
+        const roleChanged = nextRole !== employee.role;
+        if (isSuperadmin) payload.role = nextRole;
+        const selectedGrantable = (form.module_access || []).filter((id) => grantableIds.has(id));
+        const selectedSub = filterSubAccess(form.module_sub_access);
+        payload.module_access = roleChanged
+          ? selectedGrantable
+          : [...new Set([...preservedModules, ...selectedGrantable])];
+        payload.module_sub_access = roleChanged
+          ? selectedSub
+          : { ...preservedSubAccess, ...selectedSub };
       }
       await studio.entities.User.update(employee.id, payload);
       if (employee.id === user?.id && typeof refreshUser === "function") {
@@ -234,6 +246,7 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                 <label className="text-sm font-medium block mb-1.5">نقش کاربری</label>
                 <select
                   value={form.role}
+                  disabled={!isSuperadmin}
                   onChange={(e) => {
                     const newRole = e.target.value;
                     setForm({
@@ -243,17 +256,20 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                       module_sub_access: {},
                     });
                   }}
-                  className="w-full border border-input rounded-xl px-4 py-2.5 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  className="w-full border border-input rounded-xl px-4 py-2.5 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
                 >
                   <option value="user">پرسنل (User)</option>
-                  {(user?.role === "admin" || isSuperadmin) && <option value="admin">مدیر (Admin)</option>}
+                  {isSuperadmin && <option value="admin">مدیر (Admin)</option>}
                   {isSuperadmin && <option value="superadmin">مدیر ارشد (Superadmin)</option>}
                 </select>
+                {!isSuperadmin && (
+                  <p className="text-xs text-muted-foreground mt-1">تغییر نقش به مدیر یا مدیر ارشد فقط توسط مدیرعامل انجام می‌شود.</p>
+                )}
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-sm font-medium">دسترسی به بخش‌ها و ساب‌ماژول‌ها</label>
+                  <span className="text-sm font-medium">دسترسی به بخش‌ها</span>
                   <div className="flex gap-2 text-xs">
                     <button
                       type="button"
@@ -282,14 +298,16 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                     const sections = hasModuleSections(mod.id) ? moduleSections(mod.id) : [];
                     const isFullChecked = (form.module_access || []).includes(mod.id);
                     const subAccess = form.module_sub_access?.[mod.id] || [];
-                    const anySubChecked = sections.length > 0 && subAccess.length > 0;
                     return (
-                      <label key={mod.id} className="flex flex-col gap-1 p-2 rounded-lg border text-xs cursor-pointer select-none transition">
-                        <div className={`flex items-center gap-2 w-full ${
+                      <div
+                        key={mod.id}
+                        className={`flex flex-col gap-1 p-2 rounded-lg border text-xs transition ${
                           isFullChecked
                             ? "bg-primary/10 border-primary/40 text-primary font-medium"
                             : "bg-card border-border/70 text-muted-foreground hover:bg-accent/50"
-                        }`}>
+                        }`}
+                      >
+                        <label className="flex items-center gap-2 w-full cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={isFullChecked}
@@ -308,16 +326,15 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                               {subAccess.length} بخش فعال
                             </span>
                           )}
-                        </div>
+                        </label>
                         {sections.length > 0 && !isFullChecked && (
-                          <div className="pl-7 space-y-0.5">
+                          <div className="ps-5 space-y-0.5">
                             {sections.map((sec) => {
                               const secChecked = subAccess.includes(sec.key);
                               return (
                                 <label
                                   key={sec.key}
                                   className="flex items-center gap-2 w-full cursor-pointer select-none transition"
-                                  onClick={(e) => { e.stopPropagation(); }}
                                 >
                                   <input
                                     type="checkbox"
@@ -343,14 +360,21 @@ export default function EmployeeProfile({ employee, canEdit, onClose, onSaved })
                             })}
                           </div>
                         )}
-                      </label>
+                      </div>
                     );
                   })}
                 </div>
                 )}
-                <p className="text-xs text-muted-foreground mt-2">
-                  علامت «دسترسی کامل» کل ماژول را باز می‌کند. بدون آن، می‌توانید فقط بخش‌های selectively انتخاب شده را فعال کنید.
-                </p>
+                {hasAnyGrantableSections && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    علامت «دسترسی کامل» کل ماژول را باز می‌کند. بدون آن، می‌توانید فقط بخش‌های انتخاب‌شده به‌صورت موردی را فعال کنید.
+                  </p>
+                )}
+                {preservedModules.length > 0 && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    ماژول‌هایی که خارج از سطح دسترسی شما هستند هنگام ذخیره حفظ می‌شوند.
+                  </p>
+                )}
               </div>
             </div>
           )}

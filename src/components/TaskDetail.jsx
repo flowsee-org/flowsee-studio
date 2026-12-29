@@ -111,7 +111,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
   }, []);
 
   useEffect(() => {
-    loadTeamMembers().then((members) => setEmployees(filterAssignees(members)));
+    loadTeamMembers({ includeEmployees: user?.role === 'superadmin' }).then((members) => setEmployees(filterAssignees(members)));
     if (task) {
       const initialForm = {
         ...task,
@@ -130,7 +130,7 @@ export default function TaskDetail({ task, onClose, onSaved, projects }) {
       if (!cancelled) setActivities(items);
     });
     return () => { cancelled = true; };
-  }, [task?.id]);
+  }, [task?.id, user?.role]);
 
   const loadActivities = async (currentTask, commit) => {
     if (!currentTask?.id) return;

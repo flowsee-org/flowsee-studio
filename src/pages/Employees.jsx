@@ -20,7 +20,7 @@ const roleFilterOptions = [
 ];
 
 export default function Employees() {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin, isSuperadmin } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +35,7 @@ export default function Employees() {
   const [offboardFor, setOffboardFor] = useState(null);
   const [reassignTo, setReassignTo] = useState("");
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [isSuperadmin]);
 
   const load = async () => {
     setLoading(true);
@@ -43,7 +43,7 @@ export default function Employees() {
       // Directory = auth user store (User) merged with Employee extra profile records by email.
       const [users, employeeRecords, taskList] = await Promise.all([
         studio.entities.User.list(),
-        studio.entities.Employee.list().catch(() => []),
+        isSuperadmin ? studio.entities.Employee.list().catch(() => []) : Promise.resolve([]),
         studio.entities.Task.list().catch(() => []),
       ]);
       const byEmail = new Map();
@@ -65,6 +65,7 @@ export default function Employees() {
           availability_status: u.availability_status || "available",
           is_active: u.is_active !== false,
           module_access: u.module_access,
+          module_sub_access: u.module_sub_access && typeof u.module_sub_access === "object" ? u.module_sub_access : {},
         };
       });
       setEmployees(merged);
@@ -348,6 +349,8 @@ export default function Employees() {
               e={e}
               getInitial={getInitial}
               isAdmin={isAdmin}
+              isSuperadmin={isSuperadmin}
+              currentUser={user}
               onProfile={() => setProfileFor(e)}
               onDelete={() => handleDelete(e.id)}
               onOffboard={() => openOffboard(e)}
@@ -369,6 +372,8 @@ export default function Employees() {
                     e={e}
                     getInitial={getInitial}
                     isAdmin={isAdmin}
+                    isSuperadmin={isSuperadmin}
+                    currentUser={user}
                     onProfile={() => setProfileFor(e)}
                     onDelete={() => handleDelete(e.id)}
                     onOffboard={() => openOffboard(e)}
@@ -387,7 +392,7 @@ export default function Employees() {
         </p>
       )}
 
-      {showForm && <EmployeeForm onClose={() => setShowForm(false)} onSaved={load} />}
+      {showForm && <EmployeeForm isSuperadmin={isSuperadmin} onClose={() => setShowForm(false)} onSaved={load} />}
       {profileFor && (
         <EmployeeProfile
           employee={profileFor}
@@ -478,7 +483,9 @@ export default function Employees() {
   );
 }
 
-function EmployeeCard({ e, getInitial, isAdmin, onProfile, onDelete, onOffboard }) {
+function EmployeeCard({ e, getInitial, isAdmin, isSuperadmin, currentUser, onProfile, onDelete, onOffboard }) {
+  const isSelf = e.id === currentUser?.id;
+  const canManageTarget = isAdmin && !isSelf && e.role !== "superadmin" && (e.role !== "admin" || isSuperadmin);
   return (
     <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-2">
@@ -521,14 +528,16 @@ function EmployeeCard({ e, getInitial, isAdmin, onProfile, onDelete, onOffboard 
           <button onClick={onProfile} className="text-xs text-primary px-2 py-1 rounded-lg hover:bg-primary/10 flex items-center gap-1">
             پروفایل
           </button>
-          {e.role !== "superadmin" && (
-            <button onClick={onOffboard} className="text-xs text-red-500 px-2 py-1 rounded-lg hover:bg-destructive/10 flex items-center gap-1 mr-auto">
-              <UserMinus className="w-3 h-3" /> خروج
-            </button>
+          {canManageTarget && (
+            <>
+              <button onClick={onOffboard} className="text-xs text-red-500 px-2 py-1 rounded-lg hover:bg-destructive/10 flex items-center gap-1 ms-auto">
+                <UserMinus className="w-3 h-3" /> خروج
+              </button>
+              <button onClick={onDelete} className="text-xs text-muted-foreground hover:text-red-500 px-2 py-1 rounded-lg flex items-center gap-1">
+                حذف
+              </button>
+            </>
           )}
-          <button onClick={onDelete} className="text-xs text-muted-foreground hover:text-red-500 px-2 py-1 rounded-lg flex items-center gap-1">
-            حذف
-          </button>
         </div>
       )}
     </div>

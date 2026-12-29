@@ -28,12 +28,18 @@ export default function TaskComments({ taskId }) {
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
+    if (!taskId) {
+      setComments([]);
+      setLoading(false);
+      return undefined;
+    }
     loadComments();
     const unsub = studio.entities.Comment.subscribe(() => loadComments());
     return unsub;
   }, [taskId]);
 
   const loadComments = async () => {
+    if (!taskId) return;
     try {
       const data = await studio.entities.Comment.list({ q: JSON.stringify({ entity_type: 'task', entity_id: taskId }) });
       setComments(data.sort((a, b) => new Date(a.created_date) - new Date(b.created_date)));
@@ -45,7 +51,7 @@ export default function TaskComments({ taskId }) {
   };
 
   const handleSend = async () => {
-    if (!newComment.trim() || sending) return;
+    if (!taskId || !newComment.trim() || sending) return;
     setSending(true);
     try {
       await studio.entities.Comment.create({
@@ -56,6 +62,7 @@ export default function TaskComments({ taskId }) {
         text: newComment.trim(),
       });
       setNewComment('');
+      await loadComments();
     } catch (err) {
       console.error('Failed to send comment:', err);
     } finally {

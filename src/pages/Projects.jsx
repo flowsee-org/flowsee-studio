@@ -6,6 +6,7 @@ import ProjectForm from "@/components/ProjectForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import SelectControl from "@/components/ui/SelectControl";
 import { loadTeamMembers } from "@/lib/teamMembers";
+import { useAuth } from "@/lib/AuthContext";
 import { toast } from "@/components/ui/use-toast";
 import { formatPersianNumber as faNum, formatPersianDigits } from "@/lib/number-format";
 
@@ -69,6 +70,7 @@ function ProjectCard({ project, tasks, onOpen, onEdit, onDelete, onArchive, onSt
 }
 
 export default function Projects() {
+  const { isSuperadmin } = useAuth();
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -86,8 +88,8 @@ export default function Projects() {
 
   useEffect(() => {
     load();
-    loadTeamMembers().then(setMembers).catch(() => setMembers([]));
-  }, []);
+    loadTeamMembers({ includeEmployees: isSuperadmin }).then(setMembers).catch(() => setMembers([]));
+  }, [isSuperadmin]);
 
   const load = async () => {
     setLoading(true);

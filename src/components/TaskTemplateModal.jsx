@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
 import { X, Plus, Trash2 } from "lucide-react";
 import { loadTeamMembers } from "@/lib/teamMembers";
+import { useAuth } from "@/lib/AuthContext";
 
 export default function TaskTemplateModal({ editTemplate, onClose, onSaved }) {
+  const { isSuperadmin } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [projects, setProjects] = useState([]);
   const [form, setForm] = useState(
@@ -23,13 +25,13 @@ export default function TaskTemplateModal({ editTemplate, onClose, onSaved }) {
 
   useEffect(() => {
     Promise.all([
-      loadTeamMembers(),
+      loadTeamMembers({ includeEmployees: isSuperadmin }),
       studio.entities.Project.list(),
     ]).then(([emps, projs]) => {
       setEmployees(emps);
       setProjects(projs);
     });
-  }, []);
+  }, [isSuperadmin]);
 
   const toggleAssignee = (name) => {
     const current = form.default_assignees || [];
