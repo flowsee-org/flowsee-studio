@@ -651,14 +651,12 @@ export default function TimeTracker() {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium block">تاریخ</label>
-                  <PersianDatePicker
-                    value={manual.work_date}
-                    onChange={(v) => setManual((m) => ({ ...m, work_date: v }))}
-                    placeholder="انتخاب تاریخ"
-                  />
-                </div>
+                <PersianDatePicker
+                  label="تاریخ"
+                  value={manual.work_date}
+                  onChange={(v) => setManual((m) => ({ ...m, work_date: v }))}
+                  placeholder="انتخاب تاریخ"
+                />
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium block">مدت زمان (دقیقه) *</label>
                   <input
