@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { ListTodo, CheckCircle, Calendar, ArrowLeft, Settings2, UserRound } from "chatcn-icons";
+import { ListTodo, CheckCircle, Calendar, ArrowLeft, Settings2, UserRound } from "chatcn-icons/duotone";
 import TodayTasks from "@/components/TodayTasks";
 import MeetingReminders from "@/components/MeetingReminders";
 import { roleLabel } from "@/lib/roles";

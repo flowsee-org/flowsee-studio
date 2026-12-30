@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { CalendarClock, Video, X } from "chatcn-icons";
+import { CalendarClock, Video, X } from "chatcn-icons/duotone";
 import { getPersianDate } from "@/components/PersianDatePicker";
 import { Link } from "react-router-dom";
 

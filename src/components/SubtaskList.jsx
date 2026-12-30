@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2, ArrowUp, ArrowDown, ArrowUpRight, CheckSquare } from 'chatcn-icons';
+import { Plus, Trash2, ArrowUp, ArrowDown, ArrowUpRight, CheckSquare } from 'chatcn-icons/duotone';
 import { normalizeSubtasks, getSubtaskStats } from '@/lib/subtasks';
 import { formatPersianNumber as faNum } from '@/lib/number-format';
 

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Download, FileText, ShieldAlert, X } from "chatcn-icons";
+import { Download, FileText, ShieldAlert, X } from "chatcn-icons/duotone";
 import { Button } from "@/components/ui/button";
 import { buildReceiptDownloadName, parseSafeReceiptDataUrl } from "@/lib/receipts";
 

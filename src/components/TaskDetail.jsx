@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { studio } from '@/api/studioClient';
-import { X, Clock, ArrowUpRight, MessageSquare, FileText, Tag, Plus, Check, Share2, Copy, FolderKanban } from 'chatcn-icons';
+import { X, Clock, ArrowUpRight, MessageSquare, FileText, Tag, Plus, Check, Share2, Copy, FolderKanban } from 'chatcn-icons/duotone';
 import { useAuth } from '@/lib/AuthContext';
 import SubtaskList from './SubtaskList';
 import TaskComments from './TaskComments';

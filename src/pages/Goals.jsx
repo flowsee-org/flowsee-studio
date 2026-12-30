@@ -5,7 +5,7 @@ import { loadTeamMembers } from "@/lib/teamMembers";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";
 import { toast } from "@/components/ui/use-toast";
-import { Plus, Target, Pencil, Trash2, TrendingUp, AlertTriangle, CheckCircle2, Minus } from "chatcn-icons";
+import { Plus, Target, Pencil, Trash2, TrendingUp, AlertTriangle, CheckCircle2, Minus } from "chatcn-icons/duotone";
 import { formatPersianNumber as faNum, formatPersianDigits } from "@/lib/number-format";
 
 const statusLabels = {

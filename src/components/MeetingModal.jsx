@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { X, Plus, Flame, AlertCircle, Clock } from "chatcn-icons";
+import { X, Plus, Flame, AlertCircle, Clock } from "chatcn-icons/duotone";
 import PersianDatePicker, { getPersianDate } from "@/components/PersianDatePicker";
 import { loadTeamMembers } from "@/lib/teamMembers";
 import { toast } from "@/components/ui/use-toast";

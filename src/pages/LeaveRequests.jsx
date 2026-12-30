@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
-import { Plus, Calendar, User, Check, X, AlertCircle, ChevronLeft, ChevronRight, Trash2 } from "chatcn-icons";
+import { Plus, Calendar, User, Check, X, AlertCircle, ChevronLeft, ChevronRight, Trash2 } from "chatcn-icons/duotone";
 import PersianDatePicker, { getPersianDate } from "@/components/PersianDatePicker";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useDeleteUndo } from "@/hooks/useDeleteUndo.jsx";

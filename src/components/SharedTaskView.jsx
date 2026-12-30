@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { studio } from '@/api/studioClient';
 import { useAuth } from '@/lib/AuthContext';
 import { useParams } from 'react-router-dom';
-import { X, Clock, FileText } from 'chatcn-icons';
+import { X, Clock, FileText } from 'chatcn-icons/duotone';
 
 const statusLabels = { todo: 'در انتظار', in_progress: 'در حال انجام', done: 'انجام شده' };
 const statusColors = { todo: 'bg-slate-100 text-slate-600', in_progress: 'bg-blue-100 text-blue-700', done: 'bg-green-100 text-green-700' };

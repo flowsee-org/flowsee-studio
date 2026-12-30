@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Archive, Inbox, Loader2, RefreshCw, RotateCcw, Search } from "chatcn-icons";
+import { AlertCircle, Archive, Inbox, Loader2, RefreshCw, RotateCcw, Search } from "chatcn-icons/duotone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { X } from "chatcn-icons"
+import { X } from "chatcn-icons/duotone"
 
 import { cn } from "@/lib/utils"
 

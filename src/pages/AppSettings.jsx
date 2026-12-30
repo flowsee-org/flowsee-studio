@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { studio } from "@/api/studioClient";
 import { useAuth } from "@/lib/AuthContext";
 import { toast } from "@/components/ui/use-toast";
-import { Settings, Upload, Image, Clock, Globe, Building, Coins, Lock } from "chatcn-icons";
+import { Settings, Upload, Image, Clock, Globe, Building, Coins, Lock } from "chatcn-icons/duotone";
 import { imageFileToDataUrl } from "@/lib/image-file";
 
 const DEFAULTS = {
