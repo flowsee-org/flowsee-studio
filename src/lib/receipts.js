@@ -1,6 +1,7 @@
 /**
  * Shared receipt validation and safe preview helpers.
- * Strictly allows only JPEG, PNG, WebP images and PDF documents.
+ * Strictly allows only JPEG, PNG, WebP images and PDF documents,
+ * whether stored as disk-backed /api/files/<uuid>.<ext> URLs or legacy base64 data URLs.
  */
 
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024;
@@ -22,8 +23,18 @@ const MIME_EXTENSIONS = {
   "application/pdf": "pdf",
 };
 
+const EXT_MIMES = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  pdf: "application/pdf",
+};
+
 const SAFE_DATA_URL_RE =
   /^data:(image\/jpeg|image\/png|image\/webp|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/i;
+
+const SAFE_FILE_URL_RE =
+  /^\/api\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|pdf))$/i;
 
 export function parseSafeReceiptDataUrl(value) {
   if (typeof value !== "string") return null;
@@ -35,12 +46,40 @@ export function parseSafeReceiptDataUrl(value) {
   const payload = match[2].replace(/\s+/g, "");
   if (!payload) return null;
   return {
+    source: "data",
+    requiresAuth: false,
     url: `data:${mime};base64,${payload}`,
     mime,
     isImage: mime.startsWith("image/"),
     isPdf: mime === "application/pdf",
     extension: MIME_EXTENSIONS[mime] || "bin",
   };
+}
+
+export function parseSafeReceiptUrl(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const fileMatch = SAFE_FILE_URL_RE.exec(trimmed);
+  if (fileMatch) {
+    const filename = fileMatch[1];
+    const extension = fileMatch[2].toLowerCase();
+    const mime = EXT_MIMES[extension];
+    if (!mime || !ALLOWED_RECEIPT_MIMES.includes(mime)) return null;
+    return {
+      source: "file",
+      requiresAuth: true,
+      url: `/api/files/${filename}`,
+      filename,
+      mime,
+      isImage: mime.startsWith("image/"),
+      isPdf: mime === "application/pdf",
+      extension,
+    };
+  }
+
+  return parseSafeReceiptDataUrl(trimmed);
 }
 
 export function isAllowedReceiptMime(mime) {

@@ -1,17 +1,32 @@
 export const appId = 'studio';
 const base = `/api/apps/${appId}`;
 const tokenKey = 'studio_access_token';
-export async function request(path, method = 'GET', body) {
+const BASE_POLL_MS = 3000;
+const MAX_POLL_MS = 30000;
+
+function buildHeaders({ body, etag } = {}) {
   const token = localStorage.getItem(tokenKey);
+  const multipart = body instanceof FormData;
+  return {
+    Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(etag ? { 'If-None-Match': etag } : {}),
+    ...(!multipart && body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+  };
+}
+
+export async function requestWithMeta(path, method = 'GET', body, options = {}) {
   const multipart = body instanceof FormData;
   const normalizedMethod = String(method || 'GET').toUpperCase();
   const res = await fetch(path, {
     method: normalizedMethod,
-    ...(normalizedMethod === 'GET' ? { cache: 'no-store' } : {}),
-    headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(!multipart && body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    ...(normalizedMethod === 'GET' ? { cache: 'no-cache' } : {}),
+    headers: buildHeaders({ body, etag: options.etag }),
     body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
   });
+  if (res.status === 304) {
+    return { notModified: true, status: 304, etag: res.headers.get('etag') || options.etag || null, data: undefined };
+  }
   let data;
   try {
     if (!res.headers.get('content-type')?.includes('application/json')) throw new Error('Invalid response type');
@@ -22,8 +37,14 @@ export async function request(path, method = 'GET', body) {
     });
   }
   if (!res.ok) throw Object.assign(new Error(data.message || 'Request failed'), { status: res.status, data });
-  return data;
+  return { notModified: false, status: res.status, etag: res.headers.get('etag') || null, data };
 }
+
+export async function request(path, method = 'GET', body) {
+  const result = await requestWithMeta(path, method, body);
+  return result.data;
+}
+
 const setToken = token => localStorage.setItem(tokenKey, token);
 async function authenticate(action, body) {
   const data = await request(`${base}/auth/${action}`, 'POST', body);
@@ -33,11 +54,14 @@ async function authenticate(action, body) {
 /** @param {string} name */
 const entity = name => {
   const path = `${base}/entities/${encodeURIComponent(name)}`;
-  const list = (sort = undefined, limit = undefined, skip = undefined, fields = undefined) => {
+  const buildListPath = (sort = undefined, limit = undefined, skip = undefined, fields = undefined) => {
     const params = typeof sort === 'object' ? sort : { sort, limit, skip, fields };
     const query = new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v !== undefined));
-    return request(`${path}?${query}`);
+    const qs = query.toString();
+    return qs ? `${path}?${qs}` : path;
   };
+  const list = (sort = undefined, limit = undefined, skip = undefined, fields = undefined) =>
+    request(buildListPath(sort, limit, skip, fields));
   return {
     list,
     filter: (q, sort, limit, skip) => list({ q: JSON.stringify(q), sort, limit, skip }),
@@ -46,18 +70,68 @@ const entity = name => {
     update: (id, body) => request(`${path}/${encodeURIComponent(id)}`, 'PUT', body),
     delete: id => request(`${path}/${encodeURIComponent(id)}`, 'DELETE'),
     subscribe(callback) {
-      let previous, stopped = false, timer;
-      const poll = async () => {
-        try {
-          const rows = await list();
-          const current = JSON.stringify(rows);
-          if (!stopped && previous !== undefined && previous !== current) callback({ type: 'refresh' });
-          previous = current;
-        } catch { /* Next poll retries transient connection failures. */ }
-        if (!stopped) timer = setTimeout(poll, 3000);
+      let stopped = false;
+      let timer = null;
+      let lastEtag = null;
+      let previous = undefined;
+      let delayMs = BASE_POLL_MS;
+      let inFlight = false;
+
+      const schedule = (ms) => {
+        if (stopped) return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(poll, ms);
       };
+
+      const isHidden = () => typeof document !== 'undefined' && document.hidden;
+
+      const poll = async () => {
+        if (stopped || inFlight) return;
+        if (isHidden()) {
+          return;
+        }
+        inFlight = true;
+        try {
+          const result = await requestWithMeta(path, 'GET', undefined, { etag: lastEtag });
+          delayMs = BASE_POLL_MS;
+          if (result.etag) lastEtag = result.etag;
+          if (!result.notModified && !stopped) {
+            const current = JSON.stringify(result.data);
+            if (previous !== undefined && previous !== current) callback({ type: 'refresh' });
+            previous = current;
+          }
+        } catch {
+          delayMs = Math.min(delayMs * 2, MAX_POLL_MS);
+        } finally {
+          inFlight = false;
+        }
+        if (!isHidden()) schedule(delayMs);
+      };
+
+      const onVisibilityChange = () => {
+        if (stopped) return;
+        if (isHidden()) {
+          if (timer) {
+            clearTimeout(timer);
+            timer = null;
+          }
+        } else {
+          delayMs = BASE_POLL_MS;
+          poll();
+        }
+      };
+
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', onVisibilityChange);
+      }
       poll();
-      return () => { stopped = true; clearTimeout(timer); };
+      return () => {
+        stopped = true;
+        if (timer) clearTimeout(timer);
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+        }
+      };
     },
   };
 };

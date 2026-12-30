@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { studio } from "@/api/studioClient";
 import { ArrowRight, Users, ListTodo, FolderKanban, UserCircle, Flag, File, MessageSquare, DollarSign, CheckSquare, TrendingUp, TrendingDown, Paperclip } from "chatcn-icons/duotone";
 import { formatPersianNumber as faNum } from "@/lib/number-format";
@@ -8,6 +9,7 @@ import ReceiptPreviewModal from "@/components/ReceiptPreviewModal";
 import { toast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { taskBelongsToProject } from "@/lib/taskProjects";
+import { studioEntityQueryKey, useStudioQuery } from "@/lib/useStudioQuery";
 
 const statusLabels = { active: "فعال", completed: "تکمیل شده", paused: "متوقف شده" };
 const statusColors = { active: "bg-green-100 text-green-700", completed: "bg-blue-100 text-blue-700", paused: "bg-amber-100 text-amber-700" };
@@ -17,59 +19,48 @@ const taskStatusColors = { todo: "bg-slate-100 text-slate-600", in_progress: "bg
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { isSuperadmin } = useAuth();
-  const [projects, setProjects] = useState([]);
-  const [project, setProject] = useState(null);
-  const [tasks, setTasks] = useState([]);
-  const [expenses, setExpenses] = useState([]);
-  const [incomes, setIncomes] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [previewReceipt, setPreviewReceipt] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview'); // overview, tasks, milestones, files, updates, budget
 
-  const loadData = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true);
-    // Expense/Income belong to the superadmin-only accounting module. Never
-    // request them for other users; load every source independently.
-    const results = await Promise.allSettled([
-      studio.entities.Project.list(),
-      studio.entities.Task.list(),
-      isSuperadmin ? studio.entities.Expense.list() : Promise.resolve([]),
-      isSuperadmin ? studio.entities.Income.list() : Promise.resolve([]),
-    ]);
-    const valueOf = (r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []);
-    const [allProjects, allTasks, allExpenses, allIncomes] = results.map(valueOf);
-    if (results[0].status === "fulfilled") {
-      setProjects(allProjects);
-      setProject(allProjects.find((p) => String(p.id) === String(id)) || null);
-    }
-    if (results[1].status === "fulfilled") {
-      const nextTasks = allTasks.filter((t) => taskBelongsToProject(t, id));
-      setTasks(nextTasks);
-      setSelectedTask((prev) => {
-        if (!prev) return null;
-        return allTasks.find((t) => String(t.id) === String(prev.id)) || prev;
-      });
-    }
-    if (results[2].status === "fulfilled") {
-      setExpenses(allExpenses.filter((e) => String(e.project_id) === String(id)));
-    }
-    if (results[3].status === "fulfilled") {
-      setIncomes(allIncomes.filter((i) => String(i.project_id) === String(id)));
-    }
-    if (!silent) setLoading(false);
-  }, [id, isSuperadmin]);
+  const projectsQuery = useStudioQuery("Project");
+  const tasksQuery = useStudioQuery("Task");
+  // Expense/Income belong to the superadmin-only accounting module. Never request them for other users.
+  const expensesQuery = useStudioQuery("Expense", { enabled: isSuperadmin, subscribe: false });
+  const incomesQuery = useStudioQuery("Income", { enabled: isSuperadmin, subscribe: false });
 
-  useEffect(() => {
-    loadData();
-    const unsubTasks = studio.entities.Task.subscribe(() => loadData({ silent: true }));
-    const unsubProjects = studio.entities.Project.subscribe(() => loadData({ silent: true }));
-    return () => {
-      unsubTasks?.();
-      unsubProjects?.();
-    };
-  }, [loadData]);
+  const projects = useMemo(
+    () => (Array.isArray(projectsQuery.data) ? projectsQuery.data : []),
+    [projectsQuery.data]
+  );
+  const project = useMemo(
+    () => projects.find((p) => String(p.id) === String(id)) || null,
+    [projects, id]
+  );
+  const allTasks = useMemo(
+    () => (Array.isArray(tasksQuery.data) ? tasksQuery.data : []),
+    [tasksQuery.data]
+  );
+  const tasks = useMemo(
+    () => allTasks.filter((t) => taskBelongsToProject(t, id)),
+    [allTasks, id]
+  );
+  const expenses = useMemo(
+    () => (Array.isArray(expensesQuery.data) ? expensesQuery.data.filter((e) => String(e.project_id) === String(id)) : []),
+    [expensesQuery.data, id]
+  );
+  const incomes = useMemo(
+    () => (Array.isArray(incomesQuery.data) ? incomesQuery.data.filter((i) => String(i.project_id) === String(id)) : []),
+    [incomesQuery.data, id]
+  );
+  const liveSelectedTask = useMemo(() => {
+    if (!selectedTask) return null;
+    return allTasks.find((t) => String(t.id) === String(selectedTask.id)) || selectedTask;
+  }, [allTasks, selectedTask]);
+
+  const loading = projectsQuery.isLoading || tasksQuery.isLoading;
 
   if (loading)
     return (
@@ -493,12 +484,15 @@ export default function ProjectDetail() {
         </div>
       )}
 
-      {selectedTask && <TaskDetail
-        task={selectedTask}
+      {liveSelectedTask && <TaskDetail
+        task={liveSelectedTask}
         projects={projects.length > 0 ? projects : [project]}
         onClose={() => setSelectedTask(null)}
         onSaved={async () => {
-          await loadData({ silent: true });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: studioEntityQueryKey("Task") }),
+            queryClient.invalidateQueries({ queryKey: studioEntityQueryKey("Project") }),
+          ]);
         }}
       />}
 
@@ -529,11 +523,21 @@ export default function ProjectDetail() {
                     const updated = previousChecklist.map((entry, idx) =>
                       idx === i ? { ...entry, done: !entry.done } : entry
                     );
-                    setProject((current) => current ? { ...current, completion_checklist: updated } : current);
+                    const projectsKey = studioEntityQueryKey("Project");
+                    queryClient.setQueryData(projectsKey, (current) =>
+                      Array.isArray(current)
+                        ? current.map((p) => (String(p.id) === String(project.id) ? { ...p, completion_checklist: updated } : p))
+                        : current
+                    );
                     try {
                       await studio.entities.Project.update(project.id, { completion_checklist: updated });
+                      queryClient.invalidateQueries({ queryKey: projectsKey });
                     } catch (err) {
-                      setProject((current) => current ? { ...current, completion_checklist: previousChecklist } : current);
+                      queryClient.setQueryData(projectsKey, (current) =>
+                        Array.isArray(current)
+                          ? current.map((p) => (String(p.id) === String(project.id) ? { ...p, completion_checklist: previousChecklist } : p))
+                          : current
+                      );
                       toast({
                         title: "خطا در ذخیره چک‌لیست پروژه",
                         description: err?.message || "تغییر ذخیره نشد. دوباره تلاش کنید.",

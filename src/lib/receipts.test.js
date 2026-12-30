@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   ALLOWED_RECEIPT_MIMES,
   parseSafeReceiptDataUrl,
+  parseSafeReceiptUrl,
   isAllowedReceiptMime,
   buildReceiptDownloadName,
 } from "./receipts.js";
@@ -14,6 +15,7 @@ test("parseSafeReceiptDataUrl accepts only JPEG, PNG, WebP and PDF base64 data U
   assert.equal(png.isImage, true);
   assert.equal(png.isPdf, false);
   assert.equal(png.extension, "png");
+  assert.equal(png.requiresAuth, false);
 
   const jpg = parseSafeReceiptDataUrl("data:IMAGE/JPEG;base64,/9j/4AAQ");
   assert.ok(jpg);
@@ -42,6 +44,33 @@ test("parseSafeReceiptDataUrl rejects SVG, HTML, JS, empty payloads and non-data
   assert.equal(parseSafeReceiptDataUrl("data:image/png;base64,"), null);
   assert.equal(parseSafeReceiptDataUrl(""), null);
   assert.equal(parseSafeReceiptDataUrl(null), null);
+});
+
+test("parseSafeReceiptUrl accepts disk-backed UUID /api/files URLs and legacy data URLs", () => {
+  const fileImg = parseSafeReceiptUrl("/api/files/123e4567-e89b-12d3-a456-426614174000.png");
+  assert.ok(fileImg);
+  assert.equal(fileImg.source, "file");
+  assert.equal(fileImg.requiresAuth, true);
+  assert.equal(fileImg.mime, "image/png");
+  assert.equal(fileImg.isImage, true);
+  assert.equal(fileImg.extension, "png");
+
+  const filePdf = parseSafeReceiptUrl("/api/files/123e4567-e89b-12d3-a456-426614174000.pdf");
+  assert.ok(filePdf);
+  assert.equal(filePdf.isPdf, true);
+  assert.equal(filePdf.requiresAuth, true);
+
+  const legacy = parseSafeReceiptUrl("data:image/png;base64,iVBORw0KGgo=");
+  assert.ok(legacy);
+  assert.equal(legacy.source, "data");
+  assert.equal(legacy.requiresAuth, false);
+
+  // Path traversal and unsafe extensions rejected
+  assert.equal(parseSafeReceiptUrl("/api/files/../db.json"), null);
+  assert.equal(parseSafeReceiptUrl("/api/files/123e4567-e89b-12d3-a456-426614174000.svg"), null);
+  assert.equal(parseSafeReceiptUrl("/api/files/not-a-uuid.png"), null);
+  assert.equal(parseSafeReceiptUrl("/api/files/123e4567-e89b-12d3-a456-426614174000.png?x=1"), null);
+  assert.equal(parseSafeReceiptUrl("https://evil.example/api/files/123e4567-e89b-12d3-a456-426614174000.png"), null);
 });
 
 test("isAllowedReceiptMime normalizes parameters and checks allowlist", () => {

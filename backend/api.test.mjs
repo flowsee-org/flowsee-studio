@@ -41,7 +41,13 @@ test('local authentication, permissions, persistence, uploads and logout', async
   const form = new FormData(); form.append('file', new Blob([pngBytes], { type: 'image/png' }), 'test.png');
   const upload = await fetch(origin + `${base}/integration-endpoints/Core/UploadFile`, { method: 'POST', headers: { Authorization: `Bearer ${admin}` }, body: form });
   assert.equal(upload.status, 200);
-  assert.match((await upload.json()).file_url, /^data:image\/png;base64,/);
+  const uploadData = await upload.json();
+  assert.match(uploadData.file_url, /^\/api\/files\/[0-9a-f-]+\.png$/i);
+  const fetchedFile = await fetch(origin + uploadData.file_url, { headers: { Authorization: `Bearer ${admin}` } });
+  assert.equal(fetchedFile.status, 200);
+  assert.equal(fetchedFile.headers.get('content-type'), 'image/png');
+  assert.equal(fetchedFile.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(new Uint8Array(await fetchedFile.arrayBuffer()), pngBytes);
   const backup = await call(`${base}/backup`, 'GET', undefined, admin);
   assert.equal(backup.status, 200);
   assert.equal(backup.data.secret, undefined);

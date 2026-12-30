@@ -183,19 +183,19 @@ test('UploadFile enforces strict MIME allowlist, magic bytes, and 3MB size limit
 
   const okPng = await uploadBytes(token, pngBytes, 'image/png', 'r.png');
   assert.equal(okPng.status, 200);
-  assert.match(okPng.data.file_url, /^data:image\/png;base64,/);
+  assert.match(okPng.data.file_url, /^\/api\/files\/[0-9a-f-]+\.png$/i);
 
   const okJpg = await uploadBytes(token, jpegBytes, 'image/jpeg', 'r.jpg');
   assert.equal(okJpg.status, 200);
-  assert.match(okJpg.data.file_url, /^data:image\/jpeg;base64,/);
+  assert.match(okJpg.data.file_url, /^\/api\/files\/[0-9a-f-]+\.jpg$/i);
 
   const okWebp = await uploadBytes(token, webpBytes, 'image/webp', 'r.webp');
   assert.equal(okWebp.status, 200);
-  assert.match(okWebp.data.file_url, /^data:image\/webp;base64,/);
+  assert.match(okWebp.data.file_url, /^\/api\/files\/[0-9a-f-]+\.webp$/i);
 
   const okPdf = await uploadBytes(token, pdfBytes, 'application/pdf', 'r.pdf');
   assert.equal(okPdf.status, 200);
-  assert.match(okPdf.data.file_url, /^data:application\/pdf;base64,/);
+  assert.match(okPdf.data.file_url, /^\/api\/files\/[0-9a-f-]+\.pdf$/i);
 
   // Disallowed MIME types rejected
   const badSvg = await uploadBytes(token, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), 'image/svg+xml', 'x.svg');
